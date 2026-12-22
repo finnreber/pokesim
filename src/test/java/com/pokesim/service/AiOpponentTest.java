@@ -44,6 +44,7 @@ class AiOpponentTest {
     private volatile String content = "{}";
     private volatile String lastBody;
     private volatile String lastAuth;
+    private volatile String lastLength;
 
     @BeforeEach
     void startFakeLlm() throws Exception {
@@ -51,6 +52,7 @@ class AiOpponentTest {
         server.createContext("/v1/chat/completions", exchange -> {
             calls.incrementAndGet();
             lastBody = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            lastLength = exchange.getRequestHeaders().getFirst("Content-Length");
             lastAuth = exchange.getRequestHeaders().getFirst("Authorization");
             byte[] body = MAPPER.writeValueAsBytes(Map.of("choices", List.of(Map.of("message", Map.of("content", content)))));
             exchange.getResponseHeaders().set("Content-Type", "application/json");
@@ -89,6 +91,7 @@ class AiOpponentTest {
         assertEquals("Time for Pikachu!", d.comment());
         assertEquals("LLM", d.source());
         assertEquals("Bearer test-key", lastAuth);
+        assertTrue(lastLength != null, "some servers reject a request without Content-Length");
     }
 
     @Test @DisplayName("never tells the LLM the opponent's moves")

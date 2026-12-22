@@ -22,6 +22,11 @@ services:
       DB_USER: pokesim
       DB_PASSWORD: pokesim
       JWT_SECRET: local-compose-secret-change-me-0123456789abcdef
+      # AI opponent: read from .env next to this file. Without it, the AI plays by its built-in rules.
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_REASONING_EFFORT: ${LLM_REASONING_EFFORT-low}
     ports: ["8080:8080"]
 
 volumes:

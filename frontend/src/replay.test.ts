@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest'
+import type { BattleEvent, Pokemon, Side } from './api'
+import { applyEvent, type Field, pretty, readable, statusName } from './replay'
+
+const mon = (species: string): Pokemon => ({
+  dexNumber: 1, species, types: ['NORMAL'], level: 50, currentHp: 100, maxHp: 100, status: 'NONE', fainted: false, moves: null,
+})
+const field = (): Field => ({ P1: { active: 0, team: [mon('pikachu'), mon('mr-mime')] }, P2: { active: 0, team: [mon('muk')] } })
+const ev = (type: string, side: Side | null, message = '', amount = 0): BattleEvent => ({ turn: 1, type, side, message, amount })
+
+describe('applyEvent', () => {
+  it('replays a switch, damage, status and a faint on the active Pokemon only', () => {
+    const events = [
+      ev('SWITCH', 'P1', '', 1), ev('DAMAGE', 'P1', '', 30), ev('STATUS_INFLICTED', 'P1', 'mr-mime was afflicted: BADLY_POISONED.'),
+      ev('RESIDUAL_DAMAGE', 'P1', '', 6), ev('RECOIL', 'P2', '', 10), ev('FAINTED', 'P2'),
+    ]
+    const end = events.reduce(applyEvent, field())
+    expect(end.P1.team[0].currentHp).toBe(100)
+    expect(end.P1.team[1]).toMatchObject({ currentHp: 64, status: 'BADLY_POISONED', fainted: false })
+    expect(end.P2.team[0]).toMatchObject({ currentHp: 0, fainted: true })
+  })
+  it('clears sleep on waking and ignores events without a side', () => {
+    const asleep = applyEvent(field(), ev('STATUS_INFLICTED', 'P2', 'muk was afflicted: SLEEP.'))
+    expect(asleep.P2.team[0].status).toBe('SLEEP')
+    expect(applyEvent(asleep, ev('WOKE_UP', 'P2')).P2.team[0].status).toBe('NONE')
+    expect(applyEvent(asleep, ev('TURN_START', null, '', 1))).toBe(asleep)
+  })
+})
+
+describe('readable', () => {
+  const read = (message: string, you: Side | null = 'P1') => readable(ev('X', 'P1', message), field(), you)
+  it('speaks to the player', () => {
+    expect(read("P1's mr-mime used quick-attack!")).toBe('Your Mr. Mime used Quick Attack!')
+    expect(read("P1's mr-mime used quick-attack!", 'P2')).toBe("The opponent's Mr. Mime used Quick Attack!")
+    expect(read('P1 withdrew pikachu and sent out mr-mime!')).toBe('You withdrew Pikachu and sent out Mr. Mime!')
+    expect(read('P1 wins the battle!')).toBe('You win the battle!')
+    expect(read('P2 forfeited. P1 wins the battle!')).toBe('The opponent forfeited. You win the battle!')
+    expect(read('P1 forfeited. P2 wins the battle!')).toBe('You forfeited. The opponent wins the battle!')
+    expect(read('muk was afflicted: PARALYSIS.')).toBe('Muk was paralyzed!')
+  })
+  it('names the sides when watching', () => {
+    expect(read("P2's muk is fast asleep.", null)).toBe("Blue's Muk is fast asleep.")
+  })
+})
+
+it('keeps the Poison type and the poisoned status apart', () =>
+  expect([pretty('karate-chop'), pretty('nidoran-f'), pretty('POISON'), statusName('POISON')]).toEqual(['Karate Chop', 'Nidoran♀', 'Poison', 'poisoned']))

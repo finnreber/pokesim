@@ -54,7 +54,8 @@ public class LlmClient {
             JsonNode response = http.post().uri(props.baseUrl() + "/chat/completions")
                     .headers(h -> { if (!props.apiKey().isBlank()) h.setBearerAuth(props.apiKey()); })
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(body(system, user))
+                    // As a string so that Content-Length is sent: not every server accepts a chunked request.
+                    .body(mapper.writeValueAsString(body(system, user)))
                     .retrieve().body(JsonNode.class);
             if (response == null) throw new RestClientException("empty response");
             JsonNode reply = mapper.readTree(response.at("/choices/0/message/content").asText());

@@ -4,7 +4,7 @@
 
 ```mermaid
 flowchart TB
-    Client[Client / Swagger UI] --> API
+    Client[React web app / Swagger UI] --> API
     subgraph Spring Boot app
         API["api: controllers, DTOs, validation, error handler"] --> SVC
         SEC["security: JWT filter, rate limiting"] -.guards.-> API
@@ -12,6 +12,7 @@ flowchart TB
         SVC --> REPO["persistence: JPA entities + repositories"]
         ENG["engine: PURE JAVA, no Spring, no DB<br/>Battle, BattleEngine, DamageCalculator, Ruleset"]
     end
+    SVC -. "one call per AI turn" .-> LLM[OpenAI-compatible LLM]
     REPO --> DB[(PostgreSQL)]
     SEED[Seeder: PokeAPI -> DB, run once] --> DB
 ```
@@ -63,7 +64,7 @@ erDiagram
 | Auth | `POST /auth/register`, `POST /auth/login` | public |
 | Dex | `GET /species`, `GET /species/{dex}`, `GET /moves`, `GET /moves/{id}` (paginated, filterable) | public |
 | Teams | `POST /teams`, `GET /teams`, `GET/PUT/DELETE /teams/{id}` | JWT |
-| Battles | `POST /battles`, `POST /battles/{id}/join`, `GET /battles/{id}`, `POST /battles/{id}/actions`, `POST /battles/{id}/replacement`, `GET /battles/{id}/events` | JWT |
+| Battles | `POST /battles`, `POST /battles/ai`, `POST /battles/{id}/join`, `GET /battles/{id}`, `POST /battles/{id}/actions`, `POST /battles/{id}/replacement`, `GET /battles/{id}/events` | JWT |
 | Demo | `POST /simulate` runs a full random battle and returns the log | public, rate-limited |
 | Ops | `GET /actuator/health` | public |
 
@@ -72,6 +73,20 @@ erDiagram
 1. Both players `POST /actions` (move or switch). The first is stored as pending; the second triggers resolution.
 2. Engine order: switches, then moves by priority then speed (ties random), then burn/poison damage, then faint check.
 3. A faint moves the battle to `AWAITING_REPLACEMENT`; the owner calls `/replacement`. All fainted = `FINISHED`.
+
+## AI opponent
+
+`POST /battles/ai` starts a battle against the seeded user `pokesim-ai`. When you submit an action, `BattleService` first
+asks `AiOpponent` for its choice, **outside any transaction** because that can take seconds. It then saves both actions in
+one transaction, after checking that the battle's `version` has not moved. So a battle is never left waiting for the AI,
+and a double click cannot play two turns. `LlmClient` returns an empty answer on any failure and pauses for 30 seconds;
+`AiOpponent` then plays its highest-scoring option instead.
+
+## Web app
+
+`frontend/` is React + TypeScript, built into the jar by the Dockerfile and served from `/`. `replay.ts` applies the
+event log one event at a time, which drives the animations for live battles and the public simulation alike. After each
+animation the server's state replaces it. Battles between humans are polled every 3 seconds.
 
 ## Current simplifications (documented, deliberate)
 
