@@ -9,3 +9,7 @@ target/
 # raw PokeAPI responses cached by tools/generate_seed.py
 tools/.cache/
 __pycache__/
+
+# frontend
+node_modules/
+dist/

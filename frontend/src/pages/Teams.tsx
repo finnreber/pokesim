@@ -1,0 +1,154 @@
+import { type FormEvent, useEffect, useState } from 'react'
+import { all, api, type Move, type Species, type Team } from '../api'
+import { pretty } from '../replay'
+import { allSpecies, ErrorText, Sprite, typeColor, TypeTag, useLoad } from '../ui'
+
+export function Teams() {
+  const [reload, setReload] = useState(0)
+  const { data, error } = useLoad(() => all<Team>('/teams'), reload)
+  const [problem, setProblem] = useState('')
+  const remove = async (t: Team) => {
+    if (!confirm(`Delete ${t.name}? This cannot be undone.`)) return
+    try { await api(`/teams/${t.id}`, 'DELETE'); setReload(reload + 1) } catch (e) { setProblem((e as Error).message) }
+  }
+  return (
+    <>
+      <div className="head"><h1>Teams</h1><a className="button" href="#/teams/new">Build a team</a></div>
+      <ErrorText>{error ?? problem}</ErrorText>
+      {data?.length === 0 && <p>You have no teams yet. Build one with 1 to 6 Pokémon to start battling.</p>}
+      <ul className="rows">
+        {data?.map((t) => (
+          <li key={t.id}>
+            <strong>{t.name}</strong>
+            <span className="lineup">{t.members.map((m, i) => <Sprite key={i} dex={m.dexNumber} name={m.species} />)}</span>
+            <span className="actions">
+              <a href={`#/teams/${t.id}`}>Edit</a>
+              <button className="quiet" onClick={() => remove(t)}>Delete</button>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </>
+  )
+}
+
+type Draft = { species: Species; level: number; learnset: Move[]; moveIds: number[] }
+
+/** A sensible starting set: the strongest move of each type, up to four. */
+const starterMoves = (learnset: Move[]) => {
+  const strongest = [...learnset].sort((a, b) => b.power - a.power)
+  const varied = strongest.filter((m, i) => m.power > 0 && strongest.findIndex((o) => o.type === m.type) === i)
+  return [...varied, ...strongest.filter((m) => !varied.includes(m))].slice(0, 4).map((m) => m.id)
+}
+
+const newDraft = async (species: Species): Promise<Draft> => {
+  const learnset = await api<Move[]>(`/species/${species.dexNumber}/moves`)
+  return { species, level: 50, learnset, moveIds: starterMoves(learnset) }
+}
+
+export function TeamEditor({ id }: { id: string | null }) {
+  const dex = useLoad(allSpecies)
+  const [name, setName] = useState('')
+  const [members, setMembers] = useState<Draft[]>([])
+  const [search, setSearch] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const attempt = async (work: () => Promise<void>) => {
+    setBusy(true)
+    setError('')
+    try { await work() } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
+  }
+
+  useEffect(() => {
+    if (id) attempt(async () => {
+      const [team, species] = await Promise.all([api<Team>(`/teams/${id}`), allSpecies()])
+      const drafts = await Promise.all(team.members.map(async (m) => ({
+        ...(await newDraft(species.find((s) => s.dexNumber === m.dexNumber)!)), level: m.level, moveIds: m.moves.map((x) => x.id),
+      })))
+      setName(team.name)
+      setMembers(drafts)
+    })
+  }, [id])
+
+  const change = (i: number, patch: Partial<Draft>) => setMembers((all) => all.map((m, j) => (j === i ? { ...m, ...patch } : m)))
+  const toggle = (i: number, move: number) => {
+    const { moveIds } = members[i]
+    change(i, { moveIds: moveIds.includes(move) ? moveIds.filter((x) => x !== move) : [...moveIds, move] })
+  }
+  const add = (s: Species) => attempt(async () => {
+    const draft = await newDraft(s)
+    setMembers((all) => (all.length < 6 ? [...all, draft] : all))
+    setSearch('')
+  })
+  const randomize = () => attempt(async () => {
+    const shuffled = [...dex.data!].map((s) => [Math.random(), s] as const).sort((a, b) => a[0] - b[0]).map(([, s]) => s)
+    setMembers(await Promise.all(shuffled.slice(0, 6).map(newDraft)))
+    setName((n) => n || 'Random team')
+  })
+  const save = (e: FormEvent) => {
+    e.preventDefault()
+    attempt(async () => {
+      const body = { name: name.trim(), members: members.map((m) => ({ dexNumber: m.species.dexNumber, level: m.level, moveIds: m.moveIds })) }
+      await api(id ? `/teams/${id}` : '/teams', id ? 'PUT' : 'POST', body)
+      location.hash = '#/teams'
+    })
+  }
+
+  const problem = !members.length ? 'Add at least one Pokémon.'
+    : members.some((m) => !m.moveIds.length) ? 'Every Pokémon needs at least one move.' : ''
+  const term = search.trim().toLowerCase()
+  const matches = dex.data?.filter((s) => pretty(s.name).toLowerCase().includes(term))
+  return (
+    <form onSubmit={save}>
+      <a href="#/teams">All teams</a>
+      <div className="head">
+        <h1>{id ? 'Edit team' : 'Build a team'}</h1>
+        <button type="button" className="second" disabled={busy || !dex.data} onClick={randomize}>Fill with random Pokémon</button>
+      </div>
+      <label className="field">Team name <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={40} /></label>
+
+      <ol className="drafts">
+        {members.map((m, i) => (
+          <li key={`${i}-${m.species.dexNumber}`} style={typeColor(m.species.types[0])}>
+            <div className="draft-head">
+              <Sprite dex={m.species.dexNumber} name={m.species.name} />
+              <div><strong>{pretty(m.species.name)}</strong><br />{m.species.types.map((t) => <TypeTag key={t} type={t} />)}</div>
+              <label>Level <input type="number" min={1} max={100} required value={m.level || ''} onChange={(e) => change(i, { level: Number(e.target.value) })} /></label>
+              <button type="button" className="quiet" onClick={() => setMembers(members.filter((_, j) => j !== i))}>Remove</button>
+            </div>
+            <fieldset>
+              <legend>Moves ({m.moveIds.length} of 4)</legend>
+              {m.learnset.map((move) => (
+                <label key={move.id} className="pick" style={typeColor(move.type)}>
+                  <input type="checkbox" checked={m.moveIds.includes(move.id)} disabled={m.moveIds.length >= 4 && !m.moveIds.includes(move.id)} onChange={() => toggle(i, move.id)} />
+                  {pretty(move.name)} <span className="num">{move.power || 'status'}</span>
+                </label>
+              ))}
+            </fieldset>
+          </li>
+        ))}
+      </ol>
+
+      {members.length < 6 && (
+        <section>
+          <h2>Add a Pokémon</h2>
+          <label className="field">Name <input type="search" value={search} onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (matches?.length) add(matches[0]) } }} /></label>
+          <ul className="picker">
+            {matches?.map((s) => (
+              <li key={s.dexNumber}><button type="button" disabled={busy} style={typeColor(s.types[0])} onClick={() => add(s)}>
+                <Sprite dex={s.dexNumber} name={s.name} />{pretty(s.name)}</button></li>
+            ))}
+          </ul>
+          {matches?.length === 0 && <p>No Pokémon match that name.</p>}
+        </section>
+      )}
+      <div className="savebar">
+        <ErrorText>{error || dex.error}</ErrorText>
+        <button disabled={busy || !!problem}>Save team</button>
+        {problem && <span className="hint">{problem}</span>}
+      </div>
+    </form>
+  )
+}

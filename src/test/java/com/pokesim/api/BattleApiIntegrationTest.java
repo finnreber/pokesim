@@ -342,4 +342,75 @@ class BattleApiIntegrationTest extends IntegrationTestBase {
             pool.shutdownNow();
         }
     }
+
+    // ------------------------------------------------------------------ against the AI (no LLM configured: built-in rules)
+
+    private String startAiBattle(String token, int... dexNumbers) throws Exception {
+        String body = mvc.perform(post("/api/v1/battles/ai").header(AUTH, bearer(token)).contentType(JSON)
+                        .content(teamRef(createTeam(token, dexNumbers))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.phase").value("AWAITING_ACTIONS"))
+                .andExpect(jsonPath("$.awaitingYourAction").value(true))
+                .andExpect(jsonPath("$.opponent.username").value("pokesim-ai"))
+                .andExpect(jsonPath("$.opponent.team.length()").value(dexNumbers.length))
+                .andExpect(jsonPath("$.opponent.team[0].level").value(50))
+                .andExpect(jsonPath("$.opponent.team[0].moves").doesNotExist())
+                .andReturn().getResponse().getContentAsString();
+        return JsonPath.read(body, "$.id");
+    }
+
+    @Test @DisplayName("a battle against the AI plays to the end, and it is never the AI's turn")
+    void aiBattleToTheEnd() throws Exception {
+        String token = registerAndLogin();
+        String id = startAiBattle(token, 25, 4, 7);
+        for (int i = 0; i < 400; i++) {
+            String mine = view(token, id);
+            if ("FINISHED".equals(JsonPath.read(mine, "$.phase"))) break;
+            assertEquals(true, JsonPath.read(mine, "$.awaitingYourAction"));
+            if ("AWAITING_REPLACEMENT".equals(JsonPath.read(mine, "$.phase"))) {
+                List<Boolean> fainted = JsonPath.read(mine, "$.you.team[*].fainted");
+                assertEquals(200, act(token, id, "SWITCH", fainted.indexOf(false)));
+            } else {
+                assertEquals(200, act(token, id, "MOVE", 0));
+                assertEquals("RULES", JsonPath.read(view(token, id), "$.ai.source"));
+            }
+        }
+        assertEquals("FINISHED", JsonPath.read(view(token, id), "$.phase"));
+    }
+
+    @Test @DisplayName("against the AI, an illegal action changes nothing")
+    void aiIllegalAction() throws Exception {
+        String token = registerAndLogin();
+        String id = startAiBattle(token, 25);
+        assertEquals(422, act(token, id, "MOVE", 9));
+        assertEquals(Integer.valueOf(0), JsonPath.read(view(token, id), "$.turn"));
+    }
+
+    @Test @DisplayName("a double click plays one turn: two simultaneous submissions never play two")
+    void aiDoubleSubmit() throws Exception {
+        String token = registerAndLogin();
+        String id = startAiBattle(token, 25, 4, 7);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            CountDownLatch go = new CountDownLatch(1);
+            Callable<Integer> click = () -> { go.await(); return act(token, id, "MOVE", 0); };
+            Future<Integer> a = pool.submit(click);
+            Future<Integer> b = pool.submit(click);
+            go.countDown();
+            List<Integer> codes = List.of(a.get(20, TimeUnit.SECONDS), b.get(20, TimeUnit.SECONDS));
+            long played = codes.stream().filter(c -> c == 200).count();
+            assertTrue(played >= 1, "statuses " + codes);
+            assertEquals(Integer.valueOf((int) played), JsonPath.read(view(token, id), "$.turn"));
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test @DisplayName("nobody can log in as the AI")
+    void aiCannotLogIn() throws Exception {
+        for (String password : List.of("!", "password")) {
+            mvc.perform(post("/api/v1/auth/login").contentType(JSON).content(credentials("pokesim-ai", password)))
+                    .andExpect(status().isUnauthorized());
+        }
+    }
 }
