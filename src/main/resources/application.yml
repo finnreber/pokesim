@@ -1,6 +1,8 @@
 spring:
   application:
     name: pokesim
+  config:
+    import: "optional:file:.env[.properties]"   # local settings such as LLM_API_KEY; real environment variables win
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/pokesim}
     username: ${DB_USER:pokesim}
@@ -20,6 +22,13 @@ app:
     # HS256 needs >= 32 bytes. This default is for local dev ONLY: set JWT_SECRET in every real environment.
     secret: ${JWT_SECRET:dev-only-secret-do-not-use-in-production-0123456789}
     ttl-minutes: ${JWT_TTL_MINUTES:60}
+
+  llm:   # AI opponent. Any OpenAI-compatible API; leave blank to play against the built-in rules.
+    base-url: ${LLM_BASE_URL:}
+    model: ${LLM_MODEL:}
+    api-key: ${LLM_API_KEY:}
+    reasoning-effort: ${LLM_REASONING_EFFORT:low}   # set to blank for models that do not support it
+    timeout-seconds: ${LLM_TIMEOUT_SECONDS:10}
 
   rate-limit:
     enabled: true

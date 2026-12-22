@@ -42,6 +42,12 @@ public class BattleEntity {
     @Column(nullable = false)
     private BattleState state;
 
+    @Column(name = "ai_comment")
+    private String aiComment;
+
+    @Column(name = "ai_source")
+    private String aiSource;
+
     /**
      * Optimistic locking. Hibernate adds "WHERE version = ?" to every UPDATE and bumps it. If someone else
      * saved in between, zero rows match and the save fails instead of silently overwriting their change.
@@ -77,6 +83,11 @@ public class BattleEntity {
         this.winnerId = newWinnerId;
     }
 
+    public void noteAi(String comment, String source) {
+        this.aiComment = comment;
+        this.aiSource = source;
+    }
+
     @PreUpdate
     void touch() {
         this.updatedAt = Instant.now();
@@ -89,6 +100,8 @@ public class BattleEntity {
     public UUID getWinnerId() { return winnerId; }
     public long getSeed() { return seed; }
     public BattleState getState() { return state; }
+    public String getAiComment() { return aiComment; }
+    public String getAiSource() { return aiSource; }
     public long getVersion() { return version; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }

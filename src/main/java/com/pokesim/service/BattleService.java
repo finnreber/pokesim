@@ -2,11 +2,11 @@ package com.pokesim.service;
 
 import com.pokesim.api.dto.ActionRequest;
 import com.pokesim.api.dto.ActionResponse;
+import com.pokesim.api.dto.AiNote;
 import com.pokesim.api.dto.BattleSummary;
 import com.pokesim.api.dto.BattleView;
 import com.pokesim.api.dto.EventDto;
 import com.pokesim.api.dto.LobbySummary;
-import com.pokesim.api.dto.MoveView;
 import com.pokesim.api.dto.PageResponse;
 import com.pokesim.api.dto.PokemonView;
 import com.pokesim.api.dto.SideView;
@@ -48,6 +48,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -75,9 +76,12 @@ public class BattleService {
     private final UserRepository users;
     private final Ruleset rules;
     private final TransactionTemplate tx;
+    private final AiOpponent ai;
+    private final RandomTeams randomTeams;
 
     public BattleService(BattleRepository battles, BattleEventRepository events, TeamRepository teams,
-                         MoveRepository moves, UserRepository users, Ruleset rules, TransactionTemplate tx) {
+                         MoveRepository moves, UserRepository users, Ruleset rules, TransactionTemplate tx,
+                         AiOpponent ai, RandomTeams randomTeams) {
         this.battles = battles;
         this.events = events;
         this.teams = teams;
@@ -85,6 +89,8 @@ public class BattleService {
         this.users = users;
         this.rules = rules;
         this.tx = tx;
+        this.ai = ai;
+        this.randomTeams = randomTeams;
     }
 
     // ------------------------------------------------------------------ lobby
@@ -96,6 +102,19 @@ public class BattleService {
         BattleSnapshot lobby = new BattleSnapshot(p1, null, 0, BattleStatus.AWAITING_ACTIONS, List.of(), null);
         BattleEntity entity = battles.save(new BattleEntity(userId, SEEDS.nextLong(), new BattleState(lobby, null, null)));
         return view(entity, userId);
+    }
+
+    /** Starts at once: the AI gets a random legal team with as many Pokemon as yours, at your highest level. */
+    @Transactional
+    public BattleView createVsAi(UUID userId, UUID teamId) {
+        TeamEntity team = ownedTeam(userId, teamId);
+        int level = team.getMembers().stream().mapToInt(TeamMemberEntity::getLevel).max().orElseThrow();
+        Battle battle = new Battle(buildSide(Side.P1, team),
+                randomTeams.side(Side.P2, team.getMembers().size(), level, new Random(SEEDS.nextLong())));
+        BattleState state = new BattleState(BattleSnapshots.capture(battle), null, null);
+        BattleEntity entity = new BattleEntity(userId, SEEDS.nextLong(), state);
+        entity.start(AiOpponent.USER_ID, state);
+        return view(battles.save(entity), userId);
     }
 
     @Transactional(readOnly = true)
@@ -163,22 +182,48 @@ public class BattleService {
      * saves with "WHERE version = ?", so only one save wins. The loser's transaction fails with an optimistic-lock
      * error; we reload the (now updated) battle and apply their action again, up to MAX_ATTEMPTS times. The
      * transaction is opened here, per attempt, so every retry starts from fresh data.
+     *
+     * Against the AI, its choice is made first, outside any transaction (it may wait for the network), and both
+     * choices are saved together.
      */
     public ActionResponse submit(UUID userId, UUID battleId, ActionRequest request) {
+        AiTurn aiTurn = planAiTurn(userId, battleId, request);
         for (int attempt = 1; ; attempt++) {
             try {
-                return tx.execute(status -> submitOnce(userId, battleId, request));
+                return tx.execute(status -> submitOnce(userId, battleId, request, aiTurn));
             } catch (OptimisticLockingFailureException conflict) {
                 if (attempt >= MAX_ATTEMPTS) throw new ConflictException("The battle is busy right now; please retry");
             }
         }
     }
 
-    private ActionResponse submitOnce(UUID userId, UUID battleId, ActionRequest request) {
+    /** The AI's choice, and the version of the battle it was made for. */
+    private record AiTurn(long version, AiOpponent.Decision decision) { }
+
+    /** Null when the opponent is human or no turn is due. The AI is not told what the player chose. */
+    private AiTurn planAiTurn(UUID userId, UUID battleId, ActionRequest request) {
+        BattleEntity b = tx.execute(status -> participantBattle(userId, battleId));
+        if (!isVsAi(b) || b.getPhase() != BattlePhase.AWAITING_ACTIONS) return null;
+        Battle battle = BattleSnapshots.restore(b.getState().battle());
+        // Reject an illegal action before spending an LLM request on it.
+        new BattleEngine(rules, rngForTurn(b.getSeed(), battle.turn() + 1))
+                .validate(battle, sideOf(b, userId), Action.of(request.type(), request.index()));
+        return new AiTurn(b.getVersion(), ai.choose(battle, Side.P2));
+    }
+
+    private static boolean isVsAi(BattleEntity b) {
+        return AiOpponent.USER_ID.equals(b.getPlayer2Id());
+    }
+
+    private ActionResponse submitOnce(UUID userId, UUID battleId, ActionRequest request, AiTurn aiTurn) {
         BattleEntity b = participantBattle(userId, battleId);
         Side side = sideOf(b, userId);
         if (b.getPhase() == BattlePhase.WAITING_FOR_OPPONENT) throw new ConflictException("Waiting for an opponent to join");
         if (b.getPhase() == BattlePhase.FINISHED) throw new ConflictException("This battle is over");
+
+        if (isVsAi(b) && b.getPhase() == BattlePhase.AWAITING_ACTIONS && (aiTurn == null || aiTurn.version() != b.getVersion())) {
+            throw new ConflictException("This turn was already played; reload the battle");
+        }
 
         BattleState state = b.getState();
         Battle battle = BattleSnapshots.restore(state.battle());
@@ -197,11 +242,18 @@ public class BattleService {
             if (state.pending(side) != null) throw new ConflictException("You already chose an action this turn");
             engine.validate(battle, side, action);
             BattleState withMine = state.withPending(side, new PendingAction(request.type(), request.index()));
+            if (aiTurn != null) {
+                withMine = withMine.withPending(side.opponent(), aiTurn.decision().action());
+                b.noteAi(aiTurn.decision().comment(), aiTurn.decision().source());
+            }
             PendingAction theirs = withMine.pending(side.opponent());
             if (theirs == null) {
                 next = withMine;                                   // waiting for the opponent
             } else {
                 produced.addAll(engine.resolveTurn(battle, withMine.pending(Side.P1).toAction(), withMine.pending(Side.P2).toAction()));
+                if (aiTurn != null && battle.pendingReplacements().contains(Side.P2)) {
+                    produced.addAll(engine.replaceFainted(battle, Side.P2, ai.chooseReplacement(battle, Side.P2)));
+                }
                 next = new BattleState(BattleSnapshots.capture(battle), null, null);
             }
         }
@@ -312,15 +364,12 @@ public class BattleService {
         }
         return new BattleView(b.getId(), b.getPhase().name(), snapshot.turn(), me.name(), awaitingAction(b, me), winner,
                 sideView(names.get(viewerId), mine, true),
-                theirs == null ? null : sideView(names.get(opponentId), theirs, false));
+                theirs == null ? null : sideView(names.get(opponentId), theirs, false),
+                isVsAi(b) ? new AiNote(b.getAiComment(), b.getAiSource()) : null);
     }
 
     private SideView sideView(String username, SideSnapshot side, boolean revealMoves) {
-        List<PokemonView> team = side.team().stream().map(p -> new PokemonView(p.name(),
-                p.types().stream().map(Enum::name).toList(), p.level(), p.currentHp(), p.stats().hp(), p.status().name(),
-                p.currentHp() <= 0,
-                revealMoves ? p.moves().stream().map(m -> new MoveView(m.name(), m.type().name(), m.power(), m.pp(), m.maxPp())).toList() : null))
-                .toList();
+        List<PokemonView> team = side.team().stream().map(p -> PokemonView.of(p, revealMoves)).toList();
         return new SideView(username, side.activeIndex(), team);
     }
 }

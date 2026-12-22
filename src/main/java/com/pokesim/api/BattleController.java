@@ -48,6 +48,14 @@ public class BattleController {
         return ResponseEntity.created(URI.create("/api/v1/battles/" + created.id())).body(created);
     }
 
+    @Operation(summary = "Play against the AI",
+            description = "Starts immediately. The AI answers each action you submit, so every turn resolves in one call.")
+    @PostMapping("/ai")
+    public ResponseEntity<BattleView> createVsAi(@Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt, @Valid @RequestBody CreateBattleRequest request) {
+        BattleView created = battles.createVsAi(userId(jwt), request.teamId());
+        return ResponseEntity.created(URI.create("/api/v1/battles/" + created.id())).body(created);
+    }
+
     /** Battles I am in. */
     @GetMapping
     public PageResponse<BattleSummary> mine(@Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt,

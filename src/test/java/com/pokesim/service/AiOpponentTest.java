@@ -1,0 +1,147 @@
+package com.pokesim.service;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.pokesim.config.LlmProperties;
+import com.pokesim.engine.ActionKind;
+import com.pokesim.engine.Battle;
+import com.pokesim.engine.BattlePokemon;
+import com.pokesim.engine.BattleSide;
+import com.pokesim.engine.Gen3Rules;
+import com.pokesim.engine.Move;
+import com.pokesim.engine.PokemonType;
+import com.pokesim.engine.Side;
+import com.pokesim.engine.Species;
+import com.pokesim.engine.StatBlock;
+import com.pokesim.persistence.PendingAction;
+import com.sun.net.httpserver.HttpServer;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/** The AI is P2 with Squirtle (Tackle, Water Gun) and Pikachu (Thunderbolt), against a Charmander. */
+class AiOpponentTest {
+    private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final Gen3Rules RULES = new Gen3Rules();
+    private static final Move TACKLE = Move.damaging("Tackle", PokemonType.NORMAL, 35, 95, 35);
+    private static final Move WATER_GUN = Move.damaging("Water Gun", PokemonType.WATER, 40, 100, 25);
+    private static final Move THUNDERBOLT = Move.damaging("Thunderbolt", PokemonType.ELECTRIC, 95, 100, 15);
+    private static final Move SECRET = Move.damaging("Secret Ember", PokemonType.FIRE, 40, 100, 25);
+
+    private HttpServer server;
+    private final AtomicInteger calls = new AtomicInteger();
+    private volatile int status = 200;
+    private volatile String content = "{}";
+    private volatile String lastBody;
+    private volatile String lastAuth;
+
+    @BeforeEach
+    void startFakeLlm() throws Exception {
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/v1/chat/completions", exchange -> {
+            calls.incrementAndGet();
+            lastBody = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            lastAuth = exchange.getRequestHeaders().getFirst("Authorization");
+            byte[] body = MAPPER.writeValueAsBytes(Map.of("choices", List.of(Map.of("message", Map.of("content", content)))));
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(status, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        server.start();
+    }
+
+    @AfterEach
+    void stopFakeLlm() { server.stop(0); }
+
+    private AiOpponent ai(String model) {
+        String url = "http://127.0.0.1:" + server.getAddress().getPort() + "/v1";
+        return new AiOpponent(new LlmClient(new LlmProperties(url, model, "test-key", "low", 5), MAPPER), RULES);
+    }
+
+    private static BattlePokemon pokemon(int dex, String name, PokemonType type, Move... moves) {
+        return BattlePokemon.create(new Species(dex, name, List.of(type), new StatBlock(50, 50, 50, 50, 50, 50)), 50, List.of(moves), RULES);
+    }
+
+    private static Battle battle(BattlePokemon player, BattlePokemon... aiTeam) {
+        return new Battle(new BattleSide(Side.P1, List.of(player)), new BattleSide(Side.P2, List.of(aiTeam)));
+    }
+
+    private static BattlePokemon charmander() { return pokemon(4, "charmander", PokemonType.FIRE, SECRET); }
+    private static BattlePokemon squirtle() { return pokemon(7, "squirtle", PokemonType.WATER, TACKLE, WATER_GUN); }
+    private static BattlePokemon pikachu() { return pokemon(25, "pikachu", PokemonType.ELECTRIC, THUNDERBOLT); }
+
+    @Test @DisplayName("plays the option the LLM picked and passes on its comment")
+    void usesLlm() {
+        content = "{\"choice\":3,\"comment\":\"Time  for\\nPikachu!\"}";
+        AiOpponent.Decision d = ai("m").choose(battle(charmander(), squirtle(), pikachu()), Side.P2);
+        assertEquals(new PendingAction(ActionKind.SWITCH, 1), d.action());
+        assertEquals("Time for Pikachu!", d.comment());
+        assertEquals("LLM", d.source());
+        assertEquals("Bearer test-key", lastAuth);
+    }
+
+    @Test @DisplayName("never tells the LLM the opponent's moves")
+    void hidesMoves() {
+        content = "{\"choice\":1,\"comment\":\"\"}";
+        ai("m").choose(battle(charmander(), squirtle()), Side.P2);
+        assertTrue(lastBody.contains("charmander"));
+        assertFalse(lastBody.contains("Secret Ember"));
+    }
+
+    @Test @DisplayName("an out-of-range or unreadable answer falls back to the strongest move")
+    void badAnswers() {
+        for (String bad : List.of("{\"choice\":99,\"comment\":\"\"}", "{\"choice\":0,\"comment\":\"\"}", "I like turtles", "")) {
+            content = bad;
+            AiOpponent.Decision d = ai("m").choose(battle(charmander(), squirtle()), Side.P2);
+            assertEquals(new PendingAction(ActionKind.MOVE, 1), d.action(), bad);   // Water Gun: super effective
+            assertEquals("RULES", d.source());
+            assertNull(d.comment());
+        }
+    }
+
+    @Test @DisplayName("after a rate limit it falls back and stops calling the LLM for a while")
+    void rateLimited() {
+        status = 429;
+        AiOpponent ai = ai("m");
+        Battle battle = battle(charmander(), squirtle());
+        assertEquals("RULES", ai.choose(battle, Side.P2).source());
+        assertEquals("RULES", ai.choose(battle, Side.P2).source());
+        assertEquals(1, calls.get());
+    }
+
+    @Test @DisplayName("without a configured model it never makes a request")
+    void notConfigured() {
+        assertEquals("RULES", ai("").choose(battle(charmander(), squirtle()), Side.P2).source());
+        assertEquals(0, calls.get());
+    }
+
+    @Test @DisplayName("rules: switches out only when a teammate hits much harder, and never picks a fainted one")
+    void ruleSwitching() {
+        BattlePokemon geodude = pokemon(74, "geodude", PokemonType.GROUND, SECRET);
+        BattlePokemon useless = pokemon(25, "pikachu", PokemonType.ELECTRIC, THUNDERBOLT);   // no effect on Ground
+        BattlePokemon fainted = squirtle();
+        fainted.takeDamage(9999);
+        Battle battle = battle(geodude, useless, fainted, squirtle());
+        assertEquals(new PendingAction(ActionKind.SWITCH, 2), ai("").choose(battle, Side.P2).action());
+        assertEquals(2, ai("").chooseReplacement(battle, Side.P2));
+    }
+
+    @Test @DisplayName("with no PP left the only option is Struggle, which needs no LLM call")
+    void struggle() {
+        BattlePokemon tired = pikachu();
+        for (int i = 0; i < 15; i++) tired.moves().get(0).usePp();
+        assertEquals(new PendingAction(ActionKind.MOVE, 0), ai("m").choose(battle(charmander(), tired), Side.P2).action());
+        assertEquals(0, calls.get());
+    }
+}
