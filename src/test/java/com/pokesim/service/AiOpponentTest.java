@@ -22,11 +22,13 @@ import com.pokesim.engine.Move;
 import com.pokesim.engine.MoveEffects;
 import com.pokesim.engine.PokemonType;
 import com.pokesim.engine.Side;
+import com.pokesim.engine.Special;
 import com.pokesim.engine.Species;
 import com.pokesim.engine.Stat;
 import com.pokesim.engine.StatBlock;
 import com.pokesim.engine.StatChange;
 import com.pokesim.engine.StatusCondition;
+import com.pokesim.engine.Weather;
 import com.pokesim.persistence.PendingAction;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
@@ -227,5 +229,32 @@ class AiOpponentTest {
         assertEquals(new PendingAction(ActionKind.MOVE, 1), forced.action());
         assertNull(forced.source());
         assertEquals(before, calls.get());
+    }
+
+    private static Move special(String name, Weather weather, Special special) {
+        return statusMove(name, new MoveEffects(null, false, 0, 0, 0, 0, 0, 0, false, null, false, false, false, 0, 0, weather, special));
+    }
+
+    private int rulePick(BattlePokemon foe, Move... moves) {
+        return ai("").choose(battle(foe, pokemon(7, "squirtle", PokemonType.WATER, moves)), Side.P2).action().index();
+    }
+
+    @Test @DisplayName("rules: seeds once, calls rain for its Water moves, protects only with a reason, and tells the LLM about the field")
+    void fieldEffects() {
+        Move weak = Move.damaging("Weak", PokemonType.NORMAL, 5, 100, 35), surf = Move.damaging("Surf", PokemonType.WATER, 60, 100, 15);
+        Move seed = special("Leech Seed", null, Special.LEECH_SEED), protect = special("Protect", null, Special.PROTECT);
+        assertEquals(1, rulePick(pikachu(), weak, seed));
+        assertEquals(0, rulePick(pokemon(1, "tangela", PokemonType.GRASS, SECRET), weak, seed));
+        assertEquals(0, rulePick(pikachu(), weak, protect));
+        BattlePokemon poisoned = pikachu();
+        poisoned.setStatus(StatusCondition.POISON);
+        assertEquals(1, rulePick(poisoned, weak, protect));
+
+        content = "{\"choice\":1,\"comment\":\"\"}";
+        Battle battle = battle(pikachu(), pokemon(7, "squirtle", PokemonType.WATER, special("Rain Dance", Weather.RAIN, null), surf));
+        new BattleEngine(RULES, new JavaRandomSource(1)).resolveTurn(battle, new Action.UseMove(0), new Action.UseMove(0));
+        assertEquals(1, ai("").choose(battle, Side.P2).action().index());   // it already rains
+        ai("m").choose(battle, Side.P2);
+        assertTrue(lastBody.contains("Weather: RAIN, 4 turns left"), lastBody);
     }
 }

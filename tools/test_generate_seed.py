@@ -145,14 +145,14 @@ class MoveRowTest(unittest.TestCase):
         self.assertEqual(("BADLY_POISONED", 0, 100), (r["ailment"], r["power"], r["ailment_chance"]))
 
     def test_unsupported_ailment_on_status_move_is_excluded(self):
-        r, reason, _ = self.row(move(73, "leech-seed", "grass", None, 90, 10, "status", "ailment", "leech-seed"))
+        r, reason, _ = self.row(move(281, "yawn", "normal", None, None, 10, "status", "ailment", "yawn"))
         self.assertIsNone(r)
         self.assertIn("unsupported effect", reason)
 
     def test_unsupported_secondary_ailment_is_stripped_and_reported(self):
-        r, _, stripped = self.row(move(83, "fire-spin", "fire", 15, 70, 15, "special", "damage-ailment", "trap", 100))
+        r, _, stripped = self.row(move(161, "tri-attack", "normal", 80, 100, 10, "special", "damage-ailment", "unknown", 20))
         self.assertEqual("NONE", r["ailment"])
-        self.assertIn("ailment 'trap'", stripped)
+        self.assertIn("ailment 'unknown'", stripped)
 
     def effects(self, *args, **kwargs):
         r, reason, stripped = self.row(move(*args, **kwargs))
@@ -181,11 +181,19 @@ class MoveRowTest(unittest.TestCase):
         self.assertEqual({"healPercent": 50}, self.effects(105, "recover", "normal", None, None, 20, "status", "heal",
                                                            healing=50, target="user"))
 
+    def test_weather_protect_and_trapping(self):
+        rain, _, _ = self.row(move(240, "rain-dance", "water", None, None, 5, "status", "whole-field-effect"))
+        self.assertEqual({"weather": "RAIN"}, rain["effects"])
+        protect, _, _ = self.row(move(182, "protect", "normal", None, None, 10, "status", "unique", priority=4))
+        self.assertEqual((3, {"special": "PROTECT"}), (protect["priority"], protect["effects"]))
+        spin, _, stripped = self.row(move(83, "fire-spin", "fire", 15, 70, 15, "special", "damage-ailment", "trap", 100))
+        self.assertEqual(({"special": "TRAP"}, []), (spin["effects"], stripped))
+
     def test_gen3_effects_replace_todays(self):
         crunch = self.effects(242, "crunch", "dark", 80, 100, 15, "physical", "damage-lower", stats=[("defense", -1)], stat_chance=20)
         self.assertEqual([{"stat": "SP_DEFENSE", "stages": -1}], crunch["statChanges"])
         self.assertEqual({"contact": True}, self.effects(127, "waterfall", "water", 80, 100, 15, "physical", "damage", flinch=20))
-        self.assertEqual({"contact": True}, self.effects(229, "rapid-spin", "normal", 20, 100, 40, "physical", "damage-raise",
+        self.assertEqual({"special": "FREE_USER", "contact": True}, self.effects(229, "rapid-spin", "normal", 20, 100, 40, "physical", "damage-raise",
                                           stats=[("speed", 1)], stat_chance=100))
 
     def test_recoil_divisor_from_drain(self):
@@ -262,8 +270,8 @@ class EndToEndTest(unittest.TestCase):
             g.generate_sql(species, moves, learn, seeded, FRLG, "2026-01-01")
 
     def test_committed_migrations_load_and_match(self):
-        seeded = g.load_seeded(MIGRATIONS, before=13)
-        self.assertEqual((150, 190), (len(seeded["species"]), len(seeded["moves"])))
+        seeded = g.load_seeded(MIGRATIONS, before=14)
+        self.assertEqual((150, 212), (len(seeded["species"]), len(seeded["moves"])))
 
     def test_quotes_in_names_are_escaped(self):
         self.assertEqual("'farfetch''d'", g.sql_value("farfetch'd"))

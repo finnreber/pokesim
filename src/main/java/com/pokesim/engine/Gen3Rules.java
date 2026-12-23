@@ -4,7 +4,7 @@ import java.util.Set;
 
 /**
  * Generation 3 mechanics (Ruby/Sapphire/FireRed/LeafGreen/Emerald), simplified:
- * level-scaled stats with fixed IV 31 / EV 0 / neutral nature, no items yet.
+ * level-scaled stats with fixed IV 31 / EV 0 / neutral nature.
  * Physical/special is decided by the move's TYPE (the per-move split only arrived in Gen 4).
  */
 public final class Gen3Rules implements Ruleset {
@@ -22,6 +22,11 @@ public final class Gen3Rules implements Ruleset {
 
     private final TypeChart chart = TypeChart.gen2to5();
 
+    @Override public int weatherTurns() { return 5; }
+    @Override public int guardPercent(int streak) { return 100 >> Math.min(streak, 3); }
+    @Override public int hits(int random) { return random < 3 ? 2 : random < 6 ? 3 : random - 2; }
+    @Override public int minTrapTurns() { return 2; }
+    @Override public int maxTrapTurns() { return 5; }
     @Override public int generation() { return 3; }
 
     @Override

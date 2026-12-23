@@ -30,7 +30,7 @@ public enum Item implements BattleHooks {
     QUICK_CLAW(Kind.OTHER, "20% chance to move first.") { @Override public int moveFirstPercent() { return 20; } },
     FOCUS_BAND(Kind.OTHER, "10% chance to survive a knockout with 1 HP.") { @Override public int survivePercent() { return 10; } },
     SCOPE_LENS(Kind.OTHER, "Lands critical hits more often.") { @Override public int critStage() { return 1; } },
-    BRIGHT_POWDER(Kind.OTHER, "Moves used against it are 10% less accurate.") { @Override public int foeAccuracyPercent() { return 90; } },
+    BRIGHT_POWDER(Kind.OTHER, "Moves used against it are 10% less accurate.") { @Override public int foeAccuracyPercent(Weather weather) { return 90; } },
     LIGHT_BALL(Kind.OTHER, "Doubles Pikachu's Sp. Atk.") {
         @Override public int attackPercent(BattlePokemon self, MoveCategory c) {
             return c == MoveCategory.SPECIAL && self.name().equals("pikachu") ? 200 : 100;

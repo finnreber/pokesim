@@ -42,6 +42,7 @@ import com.pokesim.persistence.TeamMemberEntity;
 import com.pokesim.persistence.TeamRepository;
 import com.pokesim.persistence.UserEntity;
 import com.pokesim.persistence.UserRepository;
+import com.pokesim.live.BattleChanged;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -52,6 +53,7 @@ import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -78,10 +80,11 @@ public class BattleService {
     private final TransactionTemplate tx;
     private final AiOpponent ai;
     private final RandomTeams randomTeams;
+    private final ApplicationEventPublisher publisher;
 
     public BattleService(BattleRepository battles, BattleEventRepository events, TeamRepository teams,
                          MoveRepository moves, UserRepository users, Ruleset rules, TransactionTemplate tx,
-                         AiOpponent ai, RandomTeams randomTeams) {
+                         AiOpponent ai, RandomTeams randomTeams, ApplicationEventPublisher publisher) {
         this.battles = battles;
         this.events = events;
         this.teams = teams;
@@ -91,6 +94,7 @@ public class BattleService {
         this.tx = tx;
         this.ai = ai;
         this.randomTeams = randomTeams;
+        this.publisher = publisher;
     }
 
     // ------------------------------------------------------------------ lobby
@@ -142,6 +146,7 @@ public class BattleService {
         // Flush now: if two people try to join at once, the loser fails here with an optimistic-lock conflict (409).
         battles.saveAndFlush(b);
         log(b, battle, opening);
+        publisher.publishEvent(new BattleChanged(battleId));
         return view(b, userId);
     }
 
@@ -269,6 +274,8 @@ public class BattleService {
         b.apply(next, phase, winnerId);
         log(b, battle, produced);
         battles.saveAndFlush(b);   // flush inside the transaction so a version conflict is thrown here, where we retry
+        // Nothing is announced while the turn waits for the other player: that would reveal that someone has chosen.
+        if (!produced.isEmpty()) publisher.publishEvent(new BattleChanged(battleId));
 
         BattleView view = view(b, userId);
         List<EventDto> eventDtos = produced.stream().map(e -> EventDto.of(battle.turn(), e)).toList();
@@ -287,6 +294,7 @@ public class BattleService {
         b.apply(new BattleState(BattleSnapshots.capture(battle), null, null), BattlePhase.FINISHED, playerId(b, battle.winner()));
         log(b, battle, produced);
         battles.saveAndFlush(b);
+        publisher.publishEvent(new BattleChanged(battleId));
         return view(b, userId);
     }
 
@@ -378,7 +386,7 @@ public class BattleService {
         }
         return new BattleView(b.getId(), b.getPhase().name(), snapshot.turn(), me.name(), awaitingAction(b, me), winner,
                 live != null && BattleEngine.isTrapped(live, me), active == null ? List.of() : active.usableMoves(),
-                active == null ? null : active.moveLock(),
+                active == null ? null : active.moveLock(), snapshot.weather(), snapshot.weatherTurns(),
                 sideView(names.get(viewerId), mine, true),
                 theirs == null ? null : sideView(names.get(opponentId), theirs, false),
                 isVsAi(b) ? new AiNote(b.getAiComment(), b.getAiSource()) : null);

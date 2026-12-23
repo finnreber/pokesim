@@ -30,7 +30,7 @@ TOOLS_DIR = Path(__file__).resolve().parent
 ROOT = TOOLS_DIR.parent
 CACHE_DIR = TOOLS_DIR / ".cache"
 MIGRATIONS = ROOT / "src/main/resources/db/migration"
-DEFAULT_OUT = MIGRATIONS / "V12__seed_two_turn_moves.sql"
+DEFAULT_OUT = MIGRATIONS / "V13__seed_weather_and_protect.sql"
 DEFAULT_REPORT = TOOLS_DIR / "seed_report.txt"
 
 GENERATIONS = {"generation-i": 1, "generation-ii": 2, "generation-iii": 3, "generation-iv": 4,
@@ -55,9 +55,8 @@ INCLUDED_CATEGORIES = {"damage", "ailment", "damage-ailment", "damage-lower", "d
 # (e.g. a two-turn move acting instantly), so they are excluded by name. Shrink this list as the engine grows.
 UNSUPPORTED_MOVES = {
     "focus-punch", "bide",
-    # multi-hit / locked-in
-    "double-slap", "comet-punch", "fury-attack", "pin-missile", "barrage", "spike-cannon",
-    "fury-swipes", "double-kick", "twineedle", "bonemerang", "triple-kick", "bone-rush",
+    # each hit is stronger / locked-in
+    "triple-kick",
     "thrash", "petal-dance", "outrage", "rollout", "ice-ball", "uproar", "rage",
     # variable power or conditional
     "return", "frustration", "hidden-power", "present", "magnitude", "flail", "reversal",
@@ -85,6 +84,11 @@ GEN3_NO_FLINCH = {"waterfall"}
 CHARGE_MOVES = {"solar-beam": "IN_PLACE", "sky-attack": "IN_PLACE", "razor-wind": "IN_PLACE", "skull-bash": "IN_PLACE",
                 "fly": "IN_THE_AIR", "bounce": "IN_THE_AIR", "dig": "UNDERGROUND", "dive": "UNDERWATER"}
 RECHARGE_MOVES = {"hyper-beam", "blast-burn", "frenzy-plant", "hydro-cannon"}
+WEATHER_MOVES = {"rain-dance": "RAIN", "sunny-day": "SUN", "sandstorm": "SANDSTORM", "hail": "HAIL"}
+SPECIAL_MOVES = {"protect": "PROTECT", "detect": "PROTECT", "endure": "ENDURE", "substitute": "SUBSTITUTE", "leech-seed": "LEECH_SEED",
+                 "mean-look": "PREVENT_ESCAPE", "block": "PREVENT_ESCAPE", "spider-web": "PREVENT_ESCAPE", "rapid-spin": "FREE_USER",
+                 "moonlight": "WEATHER_HEAL", "synthesis": "WEATHER_HEAL", "morning-sun": "WEATHER_HEAL"}
+GEN3_PRIORITY = {"protect": 3, "detect": 3, "endure": 3}   # 4 since Gen 5
 LAST_GEN3_ABILITY = 76   # ability ids are in order of introduction
 # PokeAPI does not say which moves touch the target. These are the damaging ones that do in Gen 3 (which has some oddities:
 # Ancient Power and Overheat do, Covet and Feint Attack do not).
@@ -96,7 +100,7 @@ CONTACT_MOVES = {
     "flame-wheel", "overheat", "ice-punch", "thunder-punch", "spark", "wing-attack", "peck", "drill-peck", "aerial-ace", "vine-whip",
     "poison-fang", "bite", "thief", "crunch", "knock-off", "waterfall", "clamp", "crabhammer", "ancient-power", "lick", "astonish",
     "shadow-punch", "steel-wing", "iron-tail", "metal-claw", "meteor-mash", "megahorn", "leech-life", "dragon-claw",
-    "skull-bash", "fly", "bounce", "dig", "dive",
+    "skull-bash", "fly", "bounce", "dig", "dive", "double-slap", "comet-punch", "fury-attack", "fury-swipes", "double-kick",
 }
 STAT_NAMES = {"hp": "hp", "attack": "attack", "defense": "defense", "special-attack": "sp_attack",
               "special-defense": "sp_defense", "speed": "speed"}
@@ -232,6 +236,14 @@ def build_effects(move):
         effects["knocksOffItem"] = True
     if name in ("thief", "covet"):
         effects["stealsItem"] = True
+    if meta.get("max_hits"):
+        effects["minHits"], effects["maxHits"] = meta["min_hits"], meta["max_hits"]
+    if name in WEATHER_MOVES:
+        effects["weather"] = WEATHER_MOVES[name]
+    if name in SPECIAL_MOVES:
+        effects["special"] = SPECIAL_MOVES[name]
+    elif (meta.get("ailment") or {}).get("name") == "trap":
+        effects["special"] = "TRAP"
     if name in CONTACT_MOVES:
         effects["contact"] = True
     return effects
@@ -244,7 +256,7 @@ def build_move_row(move, version_group, target_gen):
         return None, "engine does not support this mechanic yet (blocklist)", []
     meta = move.get("meta") or {}
     category = (meta.get("category") or {}).get("name", "unknown")
-    if category not in INCLUDED_CATEGORIES:
+    if category not in INCLUDED_CATEGORIES and name not in WEATHER_MOVES and name not in SPECIAL_MOVES:
         return None, f"category '{category}' not supported", []
     generation = gen_number(move["generation"]["name"])
     if generation > target_gen:
@@ -271,13 +283,13 @@ def build_move_row(move, version_group, target_gen):
         chance = meta.get("ailment_chance") or 0
         if ailment == "NONE":
             chance = 0
-            if raw_ailment not in ("none", "confusion"):
+            if raw_ailment not in ("none", "confusion", "trap"):
                 stripped.append(f"ailment '{raw_ailment}'")
         elif chance == 0:
             chance = 100
 
     row = {"id": move["id"], "name": name, "generation": generation, "type": move_type, "power": power,
-           "accuracy": values["accuracy"], "pp": values["pp"], "priority": move.get("priority", 0),
+           "accuracy": values["accuracy"], "pp": values["pp"], "priority": GEN3_PRIORITY.get(name, move.get("priority", 0)),
            "ailment": ailment, "ailment_chance": chance, "recoil_divisor": recoil_divisor(meta), "effects": effects}
     return row, None, stripped
 

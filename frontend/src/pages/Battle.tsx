@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, ApiError, type Battle, type BattleEvent, eventsSince } from '../api'
+import { api, ApiError, type Battle, type BattleEvent, eventsSince, watchBattle } from '../api'
 import { type Field, fieldOf, pretty, readable, sentence } from '../replay'
 import { Log, Stage, useStage } from '../Stage'
 import { ErrorText, Sprite, typeColor } from '../ui'
@@ -18,6 +18,7 @@ export function BattlePage({ id }: { id: string }) {
   const [sending, setSending] = useState(false)
   const stage = useStage(battle?.youAre ?? null)
   const seen = useRef(0)
+  const missed = useRef(false) // something changed while busy
   const busy = useRef(false)   // sending or animating: the poller must not interfere
   const epoch = useRef(0)      // changes with every send and update, so an answer to an older poll can be recognised
 
@@ -44,10 +45,14 @@ export function BattlePage({ id }: { id: string }) {
   }
   useEffect(() => { load().catch((e: Error) => setError(e.message)) }, [id])
 
-  // Against a human, check every 3 seconds, on your own turn too: they may give up. The AI answers within the request.
+  // Against a human, listen for changes, on your own turn too: they may give up. The AI answers within the request.
   const live = !!battle && !battle.ai && battle.phase !== 'FINISHED'
+  const free = () => {
+    busy.current = false
+    if (missed.current) { missed.current = false; setTimeout(() => latestPoll.current()) }
+  }
   const poll = async () => {
-    if (busy.current) return
+    if (busy.current) { missed.current = true; return }
     const asked = epoch.current
     try {
       const next = await api<Battle>(`/battles/${id}`)
@@ -55,16 +60,15 @@ export function BattlePage({ id }: { id: string }) {
       const events = await eventsSince(id, seen.current)
       if (busy.current || epoch.current !== asked) return   // the player acted meanwhile
       busy.current = true
-      try { await advance(next, events) } finally { busy.current = false }
+      try { await advance(next, events) } finally { free() }
     } catch (e) { setError((e as Error).message) }
   }
   const latestPoll = useRef(poll)
   latestPoll.current = poll
   useEffect(() => {
     if (!live) return
-    const timer = setInterval(() => latestPoll.current(), 3000)
-    return () => clearInterval(timer)
-  }, [live])
+    return watchBattle(id, () => latestPoll.current())
+  }, [live, id])
 
   const send = async (work: () => Promise<void>) => {
     if (busy.current) return
@@ -76,7 +80,7 @@ export function BattlePage({ id }: { id: string }) {
       setError((e as Error).message)
       // A conflict means our picture of the battle is out of date.
       if (e instanceof ApiError && e.status === 409) await load().catch(() => {})
-    } finally { busy.current = false; setSending(false) }
+    } finally { free(); setSending(false) }
   }
   const act = (type: 'MOVE' | 'SWITCH', index: number) => send(async () => {
     const result = await api<ActionResult>(`/battles/${id}/actions`, 'POST', { type, index })
@@ -118,7 +122,7 @@ export function BattlePage({ id }: { id: string }) {
       <div>
         <h1 className="visually-hidden">Battle against {foeName}</h1>
         <Stage field={stage.field} near={battle.youAre} nearName={battle.you.username} farName={foeName} current={stage.current} message={message}
-          note={!stage.playing && !sending ? battle.ai?.comment : null} />
+          weatherTurns={stage.playing ? undefined : battle.weatherTurns} note={!stage.playing && !sending ? battle.ai?.comment : null} />
         <ErrorText>{error}</ErrorText>
         {stage.playing && <button className="quiet" onClick={stage.skip}>Skip animation</button>}
         {over && !stage.playing ? <a className="button" href="#/battle">Battle again</a> : !over && (
@@ -148,7 +152,8 @@ export function BattlePage({ id }: { id: string }) {
               ))}
             </div>
             {battle.trapped && !mustReplace && (!battle.moveLock || battle.moveLock === 'CHOICE') && battle.you.team.length > 1 && (
-              <p className="hint">{pretty(battle.opponent.team[battle.opponent.activeIndex].ability.name)} keeps {pretty(active.species)} from switching out.</p>
+              <p className="hint">{active.conditions.includes('TRAPPED') ? `${pretty(active.species)} is trapped and cannot switch out.`
+                : `${pretty(battle.opponent.team[battle.opponent.activeIndex].ability.name)} keeps ${pretty(active.species)} from switching out.`}</p>
             )}
             <button className="quiet" disabled={sending || stage.playing} onClick={forfeit}>Give up</button>
           </div>

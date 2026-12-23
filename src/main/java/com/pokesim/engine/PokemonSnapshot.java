@@ -8,12 +8,13 @@ public record PokemonSnapshot(int dexNumber, String name, List<PokemonType> type
                               StatBlock stats, List<MoveState> moves, int currentHp, StatusCondition status,
                               int sleepTurns, int toxicCounter, Map<Stat, Integer> stages, int confusionTurns,
                               Ability ownAbility, Ability ability, boolean entered, boolean fired,
-                              Item item, Integer committedMove, boolean recharging, Integer choiceMove) {
+                              Item item, Integer committedMove, boolean recharging, Integer choiceMove, Conditions conditions) {
     public PokemonSnapshot {
         // Missing in battles saved before these existed.
         if (ownAbility == null) ownAbility = Ability.NONE;
         if (ability == null) ability = ownAbility;
         if (item == null) item = Item.NONE;
+        if (conditions == null) conditions = Conditions.NONE;
         stages = stages == null ? Map.of() : Map.copyOf(stages);
     }
 

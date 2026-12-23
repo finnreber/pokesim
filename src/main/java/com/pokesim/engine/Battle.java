@@ -11,6 +11,8 @@ public final class Battle {
     private BattleStatus status = BattleStatus.AWAITING_ACTIONS;
     private final Set<Side> pendingReplacements = EnumSet.noneOf(Side.class);
     private Side winner;
+    private Weather weather = Weather.NONE;
+    private int weatherTurns;
 
     public Battle(BattleSide p1, BattleSide p2) {
         this.p1 = p1;
@@ -23,6 +25,23 @@ public final class Battle {
     public Set<Side> pendingReplacements() { return pendingReplacements; }
     /** Null while in progress, and also null for a draw (check status == FINISHED). */
     public Side winner() { return winner; }
+
+    public Weather weather() { return weather; }
+    public int weatherTurns() { return weatherTurns; }
+
+    /** NONE while a Pokemon in battle suppresses it. */
+    public Weather activeWeather() {
+        for (Side s : Side.values()) {
+            BattlePokemon p = side(s).active();
+            if (!p.isFainted() && p.ability().suppressesWeather()) return Weather.NONE;
+        }
+        return weather;
+    }
+
+    void setWeather(Weather weather, int turns) {
+        this.weather = weather;
+        this.weatherTurns = turns;
+    }
 
     /** Used only when rebuilding a saved battle (see BattleSnapshots). */
     void restore(int turn, BattleStatus status, java.util.Collection<Side> pending, Side winner) {

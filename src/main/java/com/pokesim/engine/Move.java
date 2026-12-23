@@ -51,7 +51,7 @@ public record Move(String name, PokemonType type, int power, Integer accuracy, i
 
     /** False for moves that only help the user. */
     public boolean targetsFoe() {
-        return isDamaging() || ailment != StatusCondition.NONE || effects.confusionChance() > 0
+        return isDamaging() || ailment != StatusCondition.NONE || effects.confusionChance() > 0 || (effects.special() != null && effects.special().targetsFoe())
                 || (!effects.statChanges().isEmpty() && !effects.onUser());
     }
 

@@ -28,6 +28,7 @@ public class SecurityConfig {
                                 "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .requestMatchers(HttpMethod.GET, "/", "/index.html", "/favicon.svg", "/assets/**").permitAll()   // the web app
                         .requestMatchers(HttpMethod.GET, "/api/v1/species/**", "/api/v1/moves/**", "/api/v1/items").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/live").permitAll()   // checks the token itself, see BattleSocket
                         .requestMatchers(HttpMethod.POST, "/api/v1/simulate").permitAll()
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth -> oauth.jwt(Customizer.withDefaults())

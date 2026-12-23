@@ -36,6 +36,9 @@ public final class BattlePokemon {
     private boolean recharging;
     /** The only move that Choice Band still allows. */
     private Integer choiceMove;
+    private Conditions conditions = Conditions.NONE;
+    /** PROTECT or ENDURE until the end of the turn, else null. Never saved, like flinching. */
+    private Special guard;
 
     public BattlePokemon(Species species, int level, StatBlock stats, List<Move> moves) {
         this(species, level, stats, moves, Ability.NONE, Item.NONE);
@@ -84,6 +87,11 @@ public final class BattlePokemon {
     Integer committedMove() { return committedMove; }
     boolean isRecharging() { return recharging; }
     Integer choiceMove() { return choiceMove; }
+    public Conditions conditions() { return conditions; }
+    void setConditions(Conditions conditions) { this.conditions = conditions; }
+    public boolean hasSubstitute() { return conditions.substituteHp() > 0; }
+    Special guard() { return guard; }
+    void setGuard(Special guard) { this.guard = guard; }
     boolean hasEntered() { return entered; }
     boolean isFired() { return fired; }
 
@@ -138,6 +146,8 @@ public final class BattlePokemon {
         fired = false;
         commitTo(null, false);
         choiceMove = null;
+        conditions = Conditions.NONE;
+        guard = null;
         stages.clear();
         confusionTurns = 0;
         flinched = false;

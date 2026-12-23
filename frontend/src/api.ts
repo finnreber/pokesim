@@ -15,14 +15,17 @@ export type Team = {
 export type Pokemon = {
   dexNumber: number; species: string; types: string[]; level: number; currentHp: number; maxHp: number
   status: string; fainted: boolean; stages: Record<string, number>; confused: boolean; ability: Ability
-  item: Item | null; hidden: boolean
+  item: Item | null; hidden: boolean; conditions: Condition[]
   moves: { name: string; type: string; power: number; pp: number; maxPp: number; description: string }[] | null
 }
+export type Condition = 'SUBSTITUTE' | 'SEEDED' | 'TRAPPED'
+export type Weather = 'NONE' | 'RAIN' | 'SUN' | 'SANDSTORM' | 'HAIL'
 export type SideView = { username: string; activeIndex: number; team: Pokemon[] }
 export type Battle = {
   id: string; phase: 'WAITING_FOR_OPPONENT' | 'AWAITING_ACTIONS' | 'AWAITING_REPLACEMENT' | 'FINISHED'
   turn: number; youAre: Side; awaitingYourAction: boolean; winner: 'YOU' | 'OPPONENT' | 'DRAW' | null
   usableMoves: number[]; moveLock: 'CHARGING' | 'RECHARGING' | 'CHOICE' | null
+  weather: Weather; weatherTurns: number
   trapped: boolean; you: SideView; opponent: SideView | null; ai: { comment: string | null; source: 'LLM' | 'RULES' | null } | null
 }
 export type BattleEvent = { turn: number; type: string; side: Side | null; message: string; amount: number }
@@ -80,6 +83,31 @@ export async function all<T>(path: string): Promise<T[]> {
     items.push(...res.items)
     if (page + 1 >= res.totalPages) return items
   }
+}
+
+/**
+ * Calls onChange whenever the server says this battle changed. Without a connection (or if a message gets lost) it falls
+ * back to asking: every 3 seconds while disconnected, every 30 while connected. Returns a function that stops it.
+ */
+export function watchBattle(battleId: string, onChange: () => void): () => void {
+  let socket: WebSocket | null = null
+  let live = false
+  let ticks = 0
+  const connect = () => {
+    const mine = new WebSocket(`${location.origin.replace(/^http/, 'ws')}/api/v1/live`)
+    socket = mine
+    mine.onopen = () => mine.send(JSON.stringify({ token: loadSession()?.token, battleId }))
+    mine.onmessage = () => { live = true; onChange() }
+    mine.onclose = () => { if (socket === mine) { socket = null; live = false } }
+  }
+  connect()
+  const timer = setInterval(() => {
+    ticks++
+    if (!live || ticks % 10 === 0) onChange()
+    if (!socket && ticks % 5 === 0) connect()
+    if (live && ticks % 8 === 0) socket?.send('.')   // keeps proxies from closing a quiet connection
+  }, 3000)
+  return () => { clearInterval(timer); const last = socket; socket = null; last?.close() }
 }
 
 /** Events from position `seen` onwards (the server pages them 200 at a time). */

@@ -98,8 +98,8 @@ the end of a turn and so on. Each `Ability` overrides only the hooks it needs, a
 knowing which ability it is talking to. Effects go back through `HookContext`, so they obey the same rules and produce the
 same log as moves do.
 
-A species' Gen 3 abilities are in `pokemon_species.abilities`. Abilities that need a mechanic this game lacks (weather,
-infatuation, one-hit KOs) exist but do nothing, and say so in the UI.
+A species' Gen 3 abilities are in `pokemon_species.abilities`. Abilities that need a mechanic this game lacks
+(infatuation, one-hit KOs) exist but do nothing, and say so in the UI.
 
 ## Held items
 
@@ -114,14 +114,32 @@ air, underground or underwater. A Pokemon remembers three things: the move it is
 one (Hyper Beam), and the move Choice Band locked. `BattlePokemon.usableMoves()` turns those and PP into the legal choices,
 and validation, the AI, the simulator and the web app all use that one answer. All of it is saved with the battle.
 
+## Weather, Protect, Substitute and the like
+
+Weather belongs to the `Battle`; `Weather` holds everything it changes. Mechanics that only one or a few moves have are one
+value of `Special` in `MoveEffects`. What they leave on a Pokemon (substitute, seed, trap, Protect streak) is one immutable
+`Conditions` value, which is saved with the battle and cleared when the Pokemon leaves. A substitute is hit in `strike`, the
+code for a single hit, so a multi-hit move can break it and go on to the Pokemon behind it.
+
+## Live updates
+
+In battles between humans, `BattleSocket` tells both browsers over a WebSocket (`/api/v1/live`) that the battle changed, after
+the transaction commits. It sends no battle data: the browser asks the normal API, so what each player may see is decided in
+one place. While a turn waits for the second player nothing is sent, because that would reveal that the first has chosen.
+The token travels in the first message, since browsers cannot add headers to a WebSocket and URLs end up in logs.
+
+If the connection drops, the web app asks every 3 seconds until it is back (and every 30 seconds while connected, in case a
+message got lost). Connections live in memory, so running more than one instance would need a shared channel such as
+PostgreSQL LISTEN/NOTIFY. It uses the standard Jakarta API that Tomcat already includes, so there is no extra dependency.
+
 ## Web app
 
 `frontend/` is React + TypeScript, built into the jar by the Dockerfile and served from `/`. `replay.ts` applies the
 event log one event at a time, which drives the animations for live battles and the public simulation alike. After each
-animation the server's state replaces it. Battles between humans are polled every 3 seconds.
+animation the server's state replaces it.
 
 ## Current simplifications (documented, deliberate)
 
-No natures/IV/EV customization, weather, trapping moves, or multi-hit moves (they hit once) yet. Level fixed per team;
+No natures or IV/EV customization, entry hazards, screens (Reflect, Light Screen) or forced switching yet. Level fixed per team;
 IV 31 / EV 0 / neutral nature. Sleep lasts 1-4 lost turns, then the Pokemon wakes and acts the same turn.
 Moves that need a missing mechanic are not seeded; `tools/seed_report.txt` lists them with the reason.

@@ -34,6 +34,14 @@ public interface Ruleset {
     int minSleepTurns();
     int maxSleepTurns();
 
+    int weatherTurns();
+    /** Success chance of Protect, Detect or Endure after this many successful ones in a row. */
+    int guardPercent(int streak);
+    /** How often a move that hits 2 to 5 times hits, for a random number from 0 to 7. */
+    int hits(int random);
+    int minTrapTurns();
+    int maxTrapTurns();
+
     /** HP lost at end of turn from burn/poison/toxic. */
     int residualDamage(BattlePokemon pokemon);
 }

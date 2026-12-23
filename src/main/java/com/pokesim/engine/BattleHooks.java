@@ -25,7 +25,8 @@ interface BattleHooks {
     default int attackPercent(BattlePokemon self, MoveCategory category) { return 100; }
     default int foeAttackPercent(Move move) { return 100; }
     default int accuracyPercent() { return 100; }
-    default int foeAccuracyPercent() { return 100; }
+    default int foeAccuracyPercent(Weather weather) { return 100; }
+    default int speedPercent(Weather weather) { return 100; }
     default int secondaryChancePercent() { return 100; }
 
     /** Plain chances from 0 to 100. */
@@ -38,6 +39,8 @@ interface BattleHooks {
     /** The opponent cannot take or knock off the owner's item. */
     default boolean keepsItem() { return false; }
 
+    /** Weather has no effect while the owner is in battle. */
+    default boolean suppressesWeather() { return false; }
     default boolean ignoresBurnPenalty() { return false; }
     default int sleepTurnsPerTurn() { return 1; }
     default int foePpCost() { return 1; }
