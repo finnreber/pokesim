@@ -17,7 +17,7 @@ public class OpenApiConfig {
                         .title("Pokesim API")
                         .version("v1")
                         .description("""
-                                FireRed-style Pokemon battle simulator (Gen 3 mechanics, Kanto roster). \
+                                FireRed-style Pokemon battle simulator (Gen 3 mechanics, Kanto, Johto and Hoenn). \
                                 Unofficial, non-commercial fan project; Pokemon is a trademark of Nintendo / Creatures / \
                                 GAME FREAK / The Pokemon Company. Data from PokeAPI.
 

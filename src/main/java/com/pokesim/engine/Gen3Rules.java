@@ -35,7 +35,8 @@ public final class Gen3Rules implements Ruleset {
                 other(b.spAttack(), level), other(b.spDefense(), level), other(b.speed(), level));
     }
 
-    private int hp(int base, int level) { return (2 * base + IV + EV / 4) * level / 100 + level + 10; }
+    /** Shedinja, the only one with a base of 1, always has 1 HP. */
+    private int hp(int base, int level) { return base == 1 ? 1 : (2 * base + IV + EV / 4) * level / 100 + level + 10; }
 
     private int other(int base, int level) { return (2 * base + IV + EV / 4) * level / 100 + 5; }
 

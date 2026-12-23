@@ -9,7 +9,8 @@ import java.util.UUID;
  * One player's view of a battle. {@code winner} is YOU, OPPONENT or DRAW once finished; {@code opponent} is null in a lobby;
  * {@code trapped} means the opponent or a two-turn move keeps you from switching.
  * {@code usableMoves} are the indexes you may pick (none: Struggle), and {@code moveLock} says why the
- * choice is limited, if it is. {@code ai} is null unless you are playing the AI.
+ * choice is limited, if it is. {@code weatherTurns} is 0 for
+ * weather that stays. {@code ai} is null unless you are playing the AI.
  */
 public record BattleView(UUID id, String phase, int turn, String youAre, boolean awaitingYourAction, String winner,
                          boolean trapped,

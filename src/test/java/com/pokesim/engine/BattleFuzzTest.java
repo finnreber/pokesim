@@ -36,7 +36,7 @@ class BattleFuzzTest {
                     MoveEffects.only(2, r.nextBoolean() ? 2 : 5, null, r.nextInt(3) == 0 ? Special.TRAP : r.nextInt(3) == 0 ? Special.FREE_USER : null));
             case 10, 11 -> new Move("F" + r.nextInt(999), t, 0, null, pp, r.nextInt(4), StatusCondition.NONE, 0, 0, r.nextInt(3) == 0
                     ? MoveEffects.only(0, 0, Weather.values()[1 + r.nextInt(4)], null)
-                    : MoveEffects.only(0, 0, null, Special.values()[r.nextInt(5)]));
+                    : MoveEffects.only(0, 0, null, Special.values()[r.nextInt(Special.values().length)]));
             default -> Move.status("T" + r.nextInt(999), t, r.nextBoolean() ? null : 70 + r.nextInt(31), pp,
                     StatusCondition.values()[1 + r.nextInt(5)]);
         };

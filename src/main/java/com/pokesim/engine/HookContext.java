@@ -14,6 +14,12 @@ interface HookContext {
     void cureSelf();
     void endConfusion();
     void raiseSelfStat(Stat stat);
+    /** NONE while it is suppressed. */
+    Weather weather();
+    /** Lasts until something else replaces it. */
+    void startWeather(Weather weather);
+    void changeSelfType(PokemonType type);
+    void hurtFoe(int amount);
     /** Logs the held item and removes it. */
     void useUp();
 }

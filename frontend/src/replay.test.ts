@@ -56,6 +56,12 @@ it('replays weather, a substitute, Leech Seed and trapping', () => {
   expect(applyEvent(trapped, ev('FREED', 'P1')).P1.team[0].conditions).toEqual([])
 })
 
+it('replays a type change', () => {
+  const e = ev('TYPE_CHANGED', 'P1', 'pikachu became WATER type!')
+  expect(applyEvent(field(), e).P1.team[0].types).toEqual(['WATER'])
+  expect(readable(e, field(), 'P1')).toBe('Pikachu became Water type!')
+})
+
 describe('readable', () => {
   const read = (message: string, you: Side | null = 'P1') => readable(ev('X', 'P1', message), field(), you)
   it('speaks to the player', () => {
@@ -66,6 +72,10 @@ describe('readable', () => {
     expect(read('P2 forfeited. P1 wins the battle!')).toBe('The opponent forfeited. You win the battle!')
     expect(read('P1 forfeited. P2 wins the battle!')).toBe('You forfeited. The opponent wins the battle!')
     expect(read('muk was afflicted: PARALYSIS.')).toBe('Muk was paralyzed!')
+  })
+  it('handles names with digits and hyphens', () => {
+    const f = { ...field(), P1: { active: 0, team: [mon('porygon2'), mon('ho-oh')] } }
+    expect(readable(ev('X', 'P1', 'P1 withdrew porygon2 and sent out ho-oh!'), f, 'P1')).toBe('You withdrew Porygon2 and sent out Ho-Oh!')
   })
   it('names abilities', () => {
     expect(read("P2's muk's Sticky Hold!")).toBe("The opponent's Muk's Sticky Hold!")

@@ -25,7 +25,7 @@ public final class BattleSnapshots {
             return new MoveState(m.name(), m.type(), m.power(), m.accuracy(), m.pp(), m.priority(), m.ailment(),
                     m.ailmentChance(), m.recoilDivisor(), m.effects(), slot.pp());
         }).toList();
-        return new PokemonSnapshot(p.species().dexNumber(), p.name(), p.types(), p.species().baseStats(), p.level(),
+        return new PokemonSnapshot(p.species().dexNumber(), p.name(), p.species().types(), p.species().baseStats(), p.level(),
                 p.stats(), moves, p.currentHp(), p.status(), p.sleepTurns(), p.toxicCounter(), p.stages(),
                 p.confusionTurns(), p.ownAbility(), p.ability(), p.hasEntered(), p.isFired(), p.item(),
                 p.committedMove(), p.isRecharging(), p.choiceMove(), p.conditions());

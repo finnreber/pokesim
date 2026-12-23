@@ -12,6 +12,7 @@ public final class Battle {
     private final Set<Side> pendingReplacements = EnumSet.noneOf(Side.class);
     private Side winner;
     private Weather weather = Weather.NONE;
+    /** Turns left; 0 means it stays until replaced. */
     private int weatherTurns;
 
     public Battle(BattleSide p1, BattleSide p2) {

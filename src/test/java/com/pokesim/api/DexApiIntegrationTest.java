@@ -170,8 +170,8 @@ class DexApiIntegrationTest extends IntegrationTestBase {
                 .andExpect(jsonPath("$.abilities[0].name").value("LEVITATE"))
                 .andExpect(jsonPath("$.abilities[0].description").isNotEmpty());
         mvc.perform(get("/api/v1/species/109")).andExpect(jsonPath("$.abilities.length()").value(1));   // no hidden ability
-        for (int dex = 1; dex <= 151; dex++) {
-            if (dex == 132) continue;   // Ditto is not in this game
+        for (int dex = 1; dex <= 386; dex++) {
+            if (dex == 132 || dex == 235) continue;   // Ditto and Smeargle are not in this game
             mvc.perform(get("/api/v1/species/" + dex)).andExpect(status().isOk()).andExpect(jsonPath("$.abilities[0].name").isNotEmpty());
         }
     }

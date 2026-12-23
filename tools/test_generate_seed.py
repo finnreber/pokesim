@@ -189,6 +189,12 @@ class MoveRowTest(unittest.TestCase):
         spin, _, stripped = self.row(move(83, "fire-spin", "fire", 15, 70, 15, "special", "damage-ailment", "trap", 100))
         self.assertEqual(({"special": "TRAP"}, []), (spin["effects"], stripped))
 
+    def test_hidden_power_and_counter(self):
+        r, _, _ = self.row(move(237, "hidden-power", "normal", 1, 100, 15, "special", "damage"))
+        self.assertEqual(("DARK", 70), (r["type"], r["power"]))
+        r, _, _ = self.row(move(68, "counter", "fighting", None, 100, 20, "physical", "damage", priority=-5))
+        self.assertEqual((0, -5, {"special": "COUNTER"}), (r["power"], r["priority"], r["effects"]))
+
     def test_gen3_effects_replace_todays(self):
         crunch = self.effects(242, "crunch", "dark", 80, 100, 15, "physical", "damage-lower", stats=[("defense", -1)], stat_chance=20)
         self.assertEqual([{"stat": "SP_DEFENSE", "stages": -1}], crunch["statChanges"])
@@ -270,8 +276,8 @@ class EndToEndTest(unittest.TestCase):
             g.generate_sql(species, moves, learn, seeded, FRLG, "2026-01-01")
 
     def test_committed_migrations_load_and_match(self):
-        seeded = g.load_seeded(MIGRATIONS, before=14)
-        self.assertEqual((150, 212), (len(seeded["species"]), len(seeded["moves"])))
+        seeded = g.load_seeded(MIGRATIONS, before=15)
+        self.assertEqual((384, 244), (len(seeded["species"]), len(seeded["moves"])))
 
     def test_quotes_in_names_are_escaped(self):
         self.assertEqual("'farfetch''d'", g.sql_value("farfetch'd"))

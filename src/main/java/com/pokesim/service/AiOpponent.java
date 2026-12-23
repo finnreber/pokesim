@@ -117,7 +117,8 @@ public class AiOpponent {
      * Expected HP swing. Healing counts once HP is low. A status condition or confusion is worth 30% of a healthy target's
      * HP, and a stat change 25% while the user is healthy, but only up to 2 stages. Zero for anything that would fail.
      */
-    private double moveScore(BattlePokemon user, BattlePokemon foe, Move move, Weather weather) {
+    private double moveScore(BattlePokemon user, BattlePokemon foe, Move chosen, Weather weather) {
+        Move move = weather.adapt(chosen);
         if (move.targetsFoe() && (foe.ability().immuneTo(move) || (foe.isHidden() && !foe.charge().reachedBy(move)))) return 0;
         if (!move.isDamaging() && user.item().locksMove()) return 0;
         if (!move.isDamaging() && move.targetsFoe() && foe.hasSubstitute()) return 0;
@@ -187,7 +188,7 @@ public class AiOpponent {
                 .append(battle.side(me).active().item() == Item.NONE ? "" : ", holding " + battle.side(me).active().item().label())
                 .append("\nOpponent's active Pokemon: ").append(describe(foe.active())).append("\nOpponent's bench: ")
                 .append(bench(foe).isEmpty() ? "none" : String.join("; ", bench(foe).stream().map(i -> describe(foe.team().get(i))).toList()))
-                .append(battle.weather() == Weather.NONE ? "" : "\nWeather: " + battle.weather() + ", " + battle.weatherTurns() + " turns left")
+                .append(battle.weather() == Weather.NONE ? "" : "\nWeather: " + battle.weather() + (battle.weatherTurns() == 0 ? ", until replaced" : ", " + battle.weatherTurns() + " turns left"))
                 .append("\n\nOptions:\n");
         for (int i = 0; i < options.size(); i++) text.append(i + 1).append(". ").append(options.get(i).text()).append('\n');
         return text.toString();

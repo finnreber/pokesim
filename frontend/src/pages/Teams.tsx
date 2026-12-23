@@ -1,7 +1,7 @@
 import { type FormEvent, useEffect, useState } from 'react'
 import { all, api, type Item, type Move, type Species, type Team } from '../api'
 import { pretty, sentence } from '../replay'
-import { allSpecies, ErrorText, Sprite, typeColor, TypeTag, useLoad } from '../ui'
+import { allSpecies, ErrorText, inRegion, RegionFilter, Sprite, typeColor, TypeTag, useLoad } from '../ui'
 
 export function Teams() {
   const [reload, setReload] = useState(0)
@@ -54,6 +54,7 @@ export function TeamEditor({ id }: { id: string | null }) {
   const [name, setName] = useState('')
   const [members, setMembers] = useState<Draft[]>([])
   const [search, setSearch] = useState('')
+  const [region, setRegion] = useState('Kanto')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -103,7 +104,7 @@ export function TeamEditor({ id }: { id: string | null }) {
   const problem = !members.length ? 'Add at least one Pokémon.'
     : members.some((m) => !m.moveIds.length) ? 'Every Pokémon needs at least one move.' : ''
   const term = search.trim().toLowerCase()
-  const matches = dex.data?.filter((s) => pretty(s.name).toLowerCase().includes(term))
+  const matches = dex.data?.filter((s) => (term ? pretty(s.name).toLowerCase().includes(term) : inRegion(s.dexNumber, region)))   // a search covers every region
   return (
     <form onSubmit={save}>
       <a href="#/teams">All teams</a>
@@ -163,8 +164,11 @@ export function TeamEditor({ id }: { id: string | null }) {
       {members.length < 6 && (
         <section>
           <h2>Add a Pokémon</h2>
-          <label className="field">Name <input type="search" value={search} onChange={(e) => setSearch(e.target.value)}
+          <div className="controls">
+          <label>Name <input type="search" value={search} onChange={(e) => setSearch(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (matches?.length) add(matches[0]) } }} /></label>
+          {!term && <RegionFilter value={region} onChange={setRegion} />}
+          </div>
           <ul className="picker">
             {matches?.map((s) => (
               <li key={s.dexNumber}><button type="button" disabled={busy} style={typeColor(s.types[0])} onClick={() => add(s)}>

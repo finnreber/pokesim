@@ -14,7 +14,8 @@ public final class DamageCalculator {
         if (defender.ability().immuneTo(move)) return 0;
         double result = 1.0;
         for (PokemonType t : defender.types()) result *= rules.typeEffectiveness(move.type(), t);
-        return result;
+        boolean guarded = defender.ability().onlyHurtBySuperEffectiveMoves() && move.type() != PokemonType.TYPELESS;
+        return guarded && result <= 1 ? 0 : result;
     }
 
     public int calculate(BattlePokemon attacker, BattlePokemon defender, Move move, boolean crit, int roll) {
@@ -42,6 +43,7 @@ public final class DamageCalculator {
         for (BattleHooks h : defender.hooks()) atk = atk * h.foeAttackPercent(move) / 100;
         if (defender.isHidden() && defender.charge().doubledBy(move)) power *= 2;
         int def = Math.max(1, (physical ? defender.stats().defense() : defender.stats().spDefense()) * rules.statStagePercent(defStage) / 100);
+        for (BattleHooks h : defender.hooks()) def = def * h.defensePercent(defender, category) / 100;
 
         int damage = (2 * attacker.level() / 5 + 2) * power * atk / def / 50;
         if (physical && attacker.status() == StatusCondition.BURN && !attacker.ability().ignoresBurnPenalty()) damage /= 2;

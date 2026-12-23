@@ -43,6 +43,7 @@ public record Move(String name, PokemonType type, int power, Integer accuracy, i
                     + (ailment == StatusCondition.BADLY_POISONED ? "bad poison" : ailment.name().toLowerCase(Locale.ROOT)));
         }
         if (!effects.describe().isEmpty()) parts.add(effects.describe());
+        if (name.equals("weather-ball")) parts.add("in weather, takes its type and doubles in power");
         if (recoilDivisor > 0) parts.add("the user takes 1/" + recoilDivisor + " of the damage");
         if (priority > 0) parts.add("goes first");
         if (priority < 0) parts.add("goes last");

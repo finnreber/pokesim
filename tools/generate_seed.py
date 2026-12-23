@@ -30,7 +30,7 @@ TOOLS_DIR = Path(__file__).resolve().parent
 ROOT = TOOLS_DIR.parent
 CACHE_DIR = TOOLS_DIR / ".cache"
 MIGRATIONS = ROOT / "src/main/resources/db/migration"
-DEFAULT_OUT = MIGRATIONS / "V13__seed_weather_and_protect.sql"
+DEFAULT_OUT = MIGRATIONS / "V14__seed_johto_and_hoenn.sql"
 DEFAULT_REPORT = TOOLS_DIR / "seed_report.txt"
 
 GENERATIONS = {"generation-i": 1, "generation-ii": 2, "generation-iii": 3, "generation-iv": 4,
@@ -59,11 +59,11 @@ UNSUPPORTED_MOVES = {
     "triple-kick",
     "thrash", "petal-dance", "outrage", "rollout", "ice-ball", "uproar", "rage",
     # variable power or conditional
-    "return", "frustration", "hidden-power", "present", "magnitude", "flail", "reversal",
-    "facade", "revenge", "pursuit", "fury-cutter", "beat-up", "spit-up", "weather-ball",
-    "eruption", "water-spout", "snore", "dream-eater", "false-swipe", "fake-out",
+    "return", "frustration", "present", "magnitude", "flail", "reversal",
+    "facade", "revenge", "pursuit", "fury-cutter", "beat-up", "spit-up", 
+    "eruption", "water-spout", "snore", "smelling-salts", "dream-eater", "false-swipe", "fake-out",
     # self-KO, delayed, reflect-damage
-    "self-destruct", "explosion", "future-sight", "doom-desire", "counter", "mirror-coat",
+    "self-destruct", "explosion", "future-sight", "doom-desire", 
     "struggle",
     # doubles the next Electric move (its Sp. Def boost came later), needs Stockpile
     "charge", "swallow",
@@ -79,7 +79,7 @@ STAGE_NAMES = {"attack": "ATTACK", "defense": "DEFENSE", "special-attack": "SP_A
 # PokeAPI has no history for secondary effects, so these are the Gen 3 values where they differ from today's.
 GEN3_STAT_CHANGES = {"acid": [("DEFENSE", -1)], "crunch": [("SP_DEFENSE", -1)], "growth": [("SP_ATTACK", 1)],
                      "minimize": [("EVASION", 1)], "string-shot": [("SPEED", -1)], "sweet-scent": [("EVASION", -1)],
-                     "rapid-spin": [], "skull-bash": [("DEFENSE", 1)]}
+                     "tail-glow": [("SP_ATTACK", 2)], "rapid-spin": [], "skull-bash": [("DEFENSE", 1)]}
 GEN3_NO_FLINCH = {"waterfall"}
 CHARGE_MOVES = {"solar-beam": "IN_PLACE", "sky-attack": "IN_PLACE", "razor-wind": "IN_PLACE", "skull-bash": "IN_PLACE",
                 "fly": "IN_THE_AIR", "bounce": "IN_THE_AIR", "dig": "UNDERGROUND", "dive": "UNDERWATER"}
@@ -87,8 +87,13 @@ RECHARGE_MOVES = {"hyper-beam", "blast-burn", "frenzy-plant", "hydro-cannon"}
 WEATHER_MOVES = {"rain-dance": "RAIN", "sunny-day": "SUN", "sandstorm": "SANDSTORM", "hail": "HAIL"}
 SPECIAL_MOVES = {"protect": "PROTECT", "detect": "PROTECT", "endure": "ENDURE", "substitute": "SUBSTITUTE", "leech-seed": "LEECH_SEED",
                  "mean-look": "PREVENT_ESCAPE", "block": "PREVENT_ESCAPE", "spider-web": "PREVENT_ESCAPE", "rapid-spin": "FREE_USER",
+                 "counter": "COUNTER", "mirror-coat": "MIRROR_COAT",   # their power depends on the damage taken
                  "moonlight": "WEATHER_HEAL", "synthesis": "WEATHER_HEAL", "morning-sun": "WEATHER_HEAL"}
 GEN3_PRIORITY = {"protect": 3, "detect": 3, "endure": 3}   # 4 since Gen 5
+# Hidden Power depends on individual values. All of ours are 31, which makes it Dark with 70 power.
+GEN3_VALUES = {"hidden-power": {"type": "dark", "power": 70}, "luster-purge": {"power": 70}}   # PokeAPI lacks the latter's history
+# FireRed's Deoxys is the Attack Forme, which PokeAPI keeps under its own number.
+FORMS = {386: (10001, "deoxys")}
 LAST_GEN3_ABILITY = 76   # ability ids are in order of introduction
 # PokeAPI does not say which moves touch the target. These are the damaging ones that do in Gen 3 (which has some oddities:
 # Ancient Power and Overheat do, Covet and Feint Attack do not).
@@ -101,6 +106,7 @@ CONTACT_MOVES = {
     "poison-fang", "bite", "thief", "crunch", "knock-off", "waterfall", "clamp", "crabhammer", "ancient-power", "lick", "astonish",
     "shadow-punch", "steel-wing", "iron-tail", "metal-claw", "meteor-mash", "megahorn", "leech-life", "dragon-claw",
     "skull-bash", "fly", "bounce", "dig", "dive", "double-slap", "comet-punch", "fury-attack", "fury-swipes", "double-kick",
+    "needle-arm", "crush-claw", "leaf-blade", "blaze-kick", "poison-tail", "arm-thrust",
 }
 STAT_NAMES = {"hp": "hp", "attack": "attack", "defense": "defense", "special-attack": "sp_attack",
               "special-defense": "sp_defense", "speed": "speed"}
@@ -216,7 +222,7 @@ def build_effects(move):
     if changes:
         effects["statChanges"] = [{"stat": stat, "stages": stages} for stat, stages in changes]
         effects["statChance"] = 100 if status else meta.get("stat_chance") or 100
-        if category == "damage-raise" or name == "skull-bash" or (move.get("target") or {}).get("name") == "user":
+        if category == "damage-raise" or name == "skull-bash" or (move.get("target") or {}).get("name") in ("user", "user-and-allies"):
             effects["onUser"] = True
     if (meta.get("ailment") or {}).get("name") == "confusion":
         effects["confusionChance"] = 100 if status else meta.get("ailment_chance") or 100
@@ -262,7 +268,7 @@ def build_move_row(move, version_group, target_gen):
     if generation > target_gen:
         return None, f"introduced in generation {generation}", []
 
-    values = resolve_move_values(move, version_group)
+    values = resolve_move_values(move, version_group) | GEN3_VALUES.get(name, {})
     move_type = values["type"].upper()
     if move_type not in valid_types(target_gen):
         return None, f"type {move_type} does not exist in generation {target_gen}", []
@@ -272,7 +278,7 @@ def build_move_row(move, version_group, target_gen):
     ailment, raw_ailment = map_ailment(name, meta)
     effects = build_effects(move)
     stripped = []
-    if move["damage_class"]["name"] == "status":
+    if move["damage_class"]["name"] == "status" or name in ("counter", "mirror-coat"):
         if ailment == "NONE" and not effects:
             return None, f"status move with unsupported effect ({raw_ailment})", []
         power, chance = 0, 100
@@ -401,7 +407,10 @@ def fetch(path):
 def build_dataset(fetch_fn, dex_max, version_group, target_gen):
     pokemon_by_id = {}
     for dex in range(1, dex_max + 1):
-        pokemon_by_id[dex] = fetch_fn(f"pokemon/{dex}")
+        form, name = FORMS.get(dex, (dex, None))
+        pokemon_by_id[dex] = fetch_fn(f"pokemon/{form}")
+        if name:
+            pokemon_by_id[dex] |= {"id": dex, "name": name}
         if dex % 25 == 0:
             print(f"  fetched {dex}/{dex_max} species", file=sys.stderr)
 
@@ -466,7 +475,7 @@ def sanity_warnings(report):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--dex-max", type=int, default=151)
+    parser.add_argument("--dex-max", type=int, default=386)
     parser.add_argument("--version-group", default="firered-leafgreen")
     parser.add_argument("--target-gen", type=int, default=3)
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)

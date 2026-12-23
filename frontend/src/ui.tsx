@@ -11,7 +11,7 @@ export const typeColor = (type: string) => ({ '--type': `var(--${type.toLowerCas
 const SPRITES = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-iii/firered-leafgreen/'
 
 export function Sprite({ dex, name, back }: { dex: number; name: string; back?: boolean }) {
-  const src = `${SPRITES}${back ? 'back/' : ''}${dex}.png`
+  const src = `${SPRITES}${back ? 'back/' : ''}${dex === 386 ? 10001 : dex}.png`   // FireRed's Deoxys is the Attack Forme
   const [failed, setFailed] = useState('')
   // Without the sprite host the game must still be playable, so show the name's first letter.
   return failed === src
@@ -22,6 +22,21 @@ export function Sprite({ dex, name, back }: { dex: number; name: string; back?: 
 export const TypeTag = ({ type }: { type: string }) => <span className="type" style={typeColor(type)}>{pretty(type)}</span>
 
 export const ErrorText = ({ children }: { children?: string }) => (children ? <p className="error" role="alert">{children}</p> : null)
+
+const REGIONS = [['Kanto', 1, 151], ['Johto', 152, 251], ['Hoenn', 252, 386]] as const
+/** An empty region means all of them. */
+export const inRegion = (dex: number, region: string) => !region || REGIONS.some(([name, from, to]) => name === region && dex >= from && dex <= to)
+
+export function RegionFilter({ value, onChange }: { value: string; onChange: (region: string) => void }) {
+  return (
+    <label>Region
+      <select value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">All regions</option>
+        {REGIONS.map(([name]) => <option key={name}>{name}</option>)}
+      </select>
+    </label>
+  )
+}
 
 export function TypeFilter({ value, onChange }: { value: string; onChange: (type: string) => void }) {
   return (
