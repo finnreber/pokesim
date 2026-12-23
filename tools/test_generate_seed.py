@@ -196,7 +196,7 @@ class MoveRowTest(unittest.TestCase):
 
     def test_exclusions(self):
         cases = [move(1, "seismic-toss", "fighting", None, 100, 20, "physical", "damage"),   # no fixed power
-                 move(2, "solar-beam", "grass", 120, 100, 10, "special", "damage"),          # blocklist
+                 move(2, "future-sight", "psychic", 80, 90, 15, "special", "damage"),        # blocklist
                  move(3, "fissure", "ground", None, 30, 5, "physical", "ohko"),              # category
                  move(4, "moonblast", "fairy", 95, 100, 15, "special", "damage", generation="generation-vi")]
         for m in cases:
@@ -213,14 +213,14 @@ class EndToEndTest(unittest.TestCase):
         mons = [pokemon(1, "pikachu", ["electric"], [("thunderbolt", "machine"), ("toxic", "machine")]),
                 pokemon(2, "clefairy", ["fairy"], [("thunderbolt", "machine"), ("psychic", "machine")],
                         past_types=[{"generation": named("generation-v"), "types": type_slots("normal")}]),
-                pokemon(3, "ditto-like", ["normal"], [("solar-beam", "level-up")]),   # only unsupported moves
+                pokemon(3, "ditto-like", ["normal"], [("future-sight", "level-up")]),   # only unsupported moves
                 pokemon(4, "farfetchd", ["normal", "flying"], [("psychic", "machine")])]
         moves = [move(85, "thunderbolt", "electric", 90, 100, 15, "special", "damage-ailment", "paralysis", 10,
                       past_values=[{"power": 95, "accuracy": None, "pp": None, "type": None,
                                     "version_group": named("black-2-white-2")}]),
                  move(92, "toxic", "poison", None, 90, 10, "status", "ailment", "poison"),
                  move(94, "psychic", "psychic", 90, 100, 10, "special", "damage-lower", stats=[("special-defense", -1)], stat_chance=10),
-                 move(76, "solar-beam", "grass", 120, 100, 10, "special", "damage")]
+                 move(76, "future-sight", "grass", 120, 100, 10, "special", "damage")]
         self.db = {f"pokemon/{p['id']}": p for p in mons} | {f"move/{m['name']}": m for m in moves}
 
     def test_dataset_and_sql_load_into_a_real_database(self):
@@ -230,7 +230,7 @@ class EndToEndTest(unittest.TestCase):
         self.assertEqual(["ditto-like"], report["no_moves"])
         self.assertEqual("NORMAL", species[1]["primary_type"])        # Clefairy rewound
         self.assertEqual(95, next(m for m in moves if m["name"] == "thunderbolt")["power"])
-        self.assertNotIn("solar-beam", [m["name"] for m in moves])
+        self.assertNotIn("future-sight", [m["name"] for m in moves])
 
         con = sqlite3.connect(":memory:")
         for migration in ("V1__reference_data.sql", "V6__move_effects.sql", "V8__species_abilities.sql"):
@@ -262,8 +262,8 @@ class EndToEndTest(unittest.TestCase):
             g.generate_sql(species, moves, learn, seeded, FRLG, "2026-01-01")
 
     def test_committed_migrations_load_and_match(self):
-        seeded = g.load_seeded(MIGRATIONS, before=11)
-        self.assertEqual((150, 179), (len(seeded["species"]), len(seeded["moves"])))
+        seeded = g.load_seeded(MIGRATIONS, before=13)
+        self.assertEqual((150, 190), (len(seeded["species"]), len(seeded["moves"])))
 
     def test_quotes_in_names_are_escaped(self):
         self.assertEqual("'farfetch''d'", g.sql_value("farfetch'd"))

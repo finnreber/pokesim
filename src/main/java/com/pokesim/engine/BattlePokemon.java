@@ -3,6 +3,7 @@ package com.pokesim.engine;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 
 /** One Pokemon in a battle: species + level + computed stats + mutable battle state. */
 public final class BattlePokemon {
@@ -28,12 +29,19 @@ public final class BattlePokemon {
     private boolean entered;
     /** Flash Fire was set off. */
     private boolean fired;
+    /** NONE once used up, taken or knocked off. */
+    private Item item;
+    /** Index of a two-turn move in progress, or of the move it must recover from. Null when free to choose. */
+    private Integer committedMove;
+    private boolean recharging;
+    /** The only move that Choice Band still allows. */
+    private Integer choiceMove;
 
     public BattlePokemon(Species species, int level, StatBlock stats, List<Move> moves) {
-        this(species, level, stats, moves, Ability.NONE);
+        this(species, level, stats, moves, Ability.NONE, Item.NONE);
     }
 
-    public BattlePokemon(Species species, int level, StatBlock stats, List<Move> moves, Ability ability) {
+    public BattlePokemon(Species species, int level, StatBlock stats, List<Move> moves, Ability ability, Item item) {
         if (level < 1 || level > 100) throw new IllegalArgumentException("level must be 1-100");
         if (moves.isEmpty() || moves.size() > 4) throw new IllegalArgumentException("1-4 moves required");
         this.species = species;
@@ -41,13 +49,14 @@ public final class BattlePokemon {
         this.stats = stats;
         this.ownAbility = ability;
         this.ability = ability;
+        this.item = item;
         this.moves = moves.stream().map(MoveSlot::new).toList();
         this.currentHp = stats.hp();
     }
 
     /** Normal way to build one: stats are derived from the species by the active ruleset. */
-    public static BattlePokemon create(Species species, int level, List<Move> moves, Ability ability, Ruleset rules) {
-        return new BattlePokemon(species, level, rules.computeStats(species.baseStats(), level), moves, ability);
+    public static BattlePokemon create(Species species, int level, List<Move> moves, Ability ability, Item item, Ruleset rules) {
+        return new BattlePokemon(species, level, rules.computeStats(species.baseStats(), level), moves, ability, item);
     }
 
     public Species species() { return species; }
@@ -69,9 +78,34 @@ public final class BattlePokemon {
     public boolean hasFlinched() { return flinched; }
     public Ability ability() { return ability; }
     Ability ownAbility() { return ownAbility; }
+    public Item item() { return item; }
+    /** Everything it has that can take part in a battle. */
+    List<BattleHooks> hooks() { return List.of(ability, item); }
+    Integer committedMove() { return committedMove; }
+    boolean isRecharging() { return recharging; }
+    Integer choiceMove() { return choiceMove; }
     boolean hasEntered() { return entered; }
     boolean isFired() { return fired; }
-    public boolean hasAnyPp() { return moves.stream().anyMatch(m -> m.pp() > 0); }
+
+    /** Null when it may pick any move with PP left. */
+    public MoveLock moveLock() {
+        if (committedMove != null) return recharging ? MoveLock.RECHARGING : MoveLock.CHARGING;
+        return choiceMove != null ? MoveLock.CHOICE : null;
+    }
+
+    /** Indexes of the moves it may pick this turn. Empty means it can only Struggle. */
+    public List<Integer> usableMoves() {
+        if (committedMove != null) return List.of(committedMove);
+        return IntStream.range(0, moves.size()).filter(i -> moves.get(i).pp() > 0 && (choiceMove == null || choiceMove == i)).boxed().toList();
+    }
+
+    /** How it is spending the first turn of a two-turn move, or null. */
+    public Charge charge() {
+        return committedMove == null || recharging ? null : moves.get(committedMove).move().effects().charge();
+    }
+
+    /** In the air, underground or underwater: most moves cannot reach it. */
+    public boolean isHidden() { return charge() != null && charge() != Charge.IN_PLACE; }
 
     /** @return the HP actually removed (never more than the HP left) */
     public int takeDamage(int amount) {
@@ -102,6 +136,8 @@ public final class BattlePokemon {
         ability = ownAbility;
         entered = false;
         fired = false;
+        commitTo(null, false);
+        choiceMove = null;
         stages.clear();
         confusionTurns = 0;
         flinched = false;
@@ -129,6 +165,24 @@ public final class BattlePokemon {
     }
 
     public void setConfusionTurns(int turns) { this.confusionTurns = turns; }
+    void restoreChoices(Integer committedMove, boolean recharging, Integer choiceMove) {
+        commitTo(committedMove, recharging);
+        this.choiceMove = choiceMove;
+    }
+
+    void commitTo(Integer move, boolean recharging) {
+        this.committedMove = move;
+        this.recharging = recharging;
+    }
+
+    void setChoiceMove(Integer move) { this.choiceMove = move; }
+
+    /** Losing Choice Band also frees the choice of moves. */
+    void setItem(Item item) {
+        this.item = item;
+        if (!item.locksMove()) choiceMove = null;
+    }
+
     void setAbility(Ability ability) { this.ability = ability; }
     void setEntered(boolean entered) { this.entered = entered; }
     void setFired(boolean fired) { this.fired = fired; }

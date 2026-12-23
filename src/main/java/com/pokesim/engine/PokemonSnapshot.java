@@ -7,11 +7,19 @@ import java.util.Map;
 public record PokemonSnapshot(int dexNumber, String name, List<PokemonType> types, StatBlock baseStats, int level,
                               StatBlock stats, List<MoveState> moves, int currentHp, StatusCondition status,
                               int sleepTurns, int toxicCounter, Map<Stat, Integer> stages, int confusionTurns,
-                              Ability ownAbility, Ability ability, boolean entered, boolean fired) {
+                              Ability ownAbility, Ability ability, boolean entered, boolean fired,
+                              Item item, Integer committedMove, boolean recharging, Integer choiceMove) {
     public PokemonSnapshot {
         // Missing in battles saved before these existed.
         if (ownAbility == null) ownAbility = Ability.NONE;
         if (ability == null) ability = ownAbility;
+        if (item == null) item = Item.NONE;
         stages = stages == null ? Map.of() : Map.copyOf(stages);
+    }
+
+    /** See {@link BattlePokemon#isHidden()}. */
+    public boolean outOfReach() {   // not isHidden(): Jackson would save it as a field
+        Charge charge = committedMove == null || recharging ? null : moves.get(committedMove).effects().charge();
+        return charge != null && charge != Charge.IN_PLACE;
     }
 }

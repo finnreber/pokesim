@@ -12,4 +12,8 @@ interface HookContext {
     void lowerFoeStat(Stat stat);
     void healSelf(int amount);
     void cureSelf();
+    void endConfusion();
+    void raiseSelfStat(Stat stat);
+    /** Logs the held item and removes it. */
+    void useUp();
 }

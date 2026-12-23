@@ -1,6 +1,6 @@
 Species seeded: 150
-Moves seeded: 179
-Learnset rows: 3045
+Moves seeded: 190
+Learnset rows: 3280
 
 Species excluded (no supported moves): ['ditto']
 
@@ -25,11 +25,9 @@ Moves excluded:
   barrage: engine does not support this mechanic yet (blocklist)
   baton-pass: category 'unique' not supported
   belly-drum: category 'unique' not supported
-  blast-burn: engine does not support this mechanic yet (blocklist)
   block: category 'unique' not supported
   bone-rush: engine does not support this mechanic yet (blocklist)
   bonemerang: engine does not support this mechanic yet (blocklist)
-  bounce: engine does not support this mechanic yet (blocklist)
   camouflage: category 'unique' not supported
   charge: engine does not support this mechanic yet (blocklist)
   comet-punch: engine does not support this mechanic yet (blocklist)
@@ -39,9 +37,7 @@ Moves excluded:
   curse: category 'unique' not supported
   destiny-bond: category 'unique' not supported
   detect: category 'unique' not supported
-  dig: engine does not support this mechanic yet (blocklist)
   disable: category 'unique' not supported
-  dive: engine does not support this mechanic yet (blocklist)
   double-kick: engine does not support this mechanic yet (blocklist)
   double-slap: engine does not support this mechanic yet (blocklist)
   dragon-rage: no fixed base power
@@ -55,12 +51,10 @@ Moves excluded:
   false-swipe: engine does not support this mechanic yet (blocklist)
   fissure: category 'ohko' not supported
   flail: engine does not support this mechanic yet (blocklist)
-  fly: engine does not support this mechanic yet (blocklist)
   focus-energy: category 'unique' not supported
   focus-punch: engine does not support this mechanic yet (blocklist)
   follow-me: category 'unique' not supported
   foresight: status move with unsupported effect (no-type-immunity)
-  frenzy-plant: engine does not support this mechanic yet (blocklist)
   frustration: engine does not support this mechanic yet (blocklist)
   fury-attack: engine does not support this mechanic yet (blocklist)
   fury-cutter: engine does not support this mechanic yet (blocklist)
@@ -73,8 +67,6 @@ Moves excluded:
   helping-hand: category 'unique' not supported
   hidden-power: engine does not support this mechanic yet (blocklist)
   horn-drill: category 'ohko' not supported
-  hydro-cannon: engine does not support this mechanic yet (blocklist)
-  hyper-beam: engine does not support this mechanic yet (blocklist)
   imprison: category 'unique' not supported
   ingrain: status move with unsupported effect (ingrain)
   leech-seed: status move with unsupported effect (leech-seed)
@@ -119,12 +111,9 @@ Moves excluded:
   self-destruct: engine does not support this mechanic yet (blocklist)
   sheer-cold: category 'ohko' not supported
   skill-swap: category 'unique' not supported
-  skull-bash: engine does not support this mechanic yet (blocklist)
-  sky-attack: engine does not support this mechanic yet (blocklist)
   sleep-talk: category 'unique' not supported
   snatch: category 'unique' not supported
   snore: engine does not support this mechanic yet (blocklist)
-  solar-beam: engine does not support this mechanic yet (blocklist)
   sonic-boom: no fixed base power
   spike-cannon: engine does not support this mechanic yet (blocklist)
   spikes: category 'field-effect' not supported

@@ -1,6 +1,7 @@
 package com.pokesim.persistence;
 
 import com.pokesim.engine.Ability;
+import com.pokesim.engine.Item;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
@@ -44,6 +45,10 @@ public class TeamMemberEntity {
     @Enumerated(EnumType.STRING)
     private Ability ability;
 
+    /** Null means none. */
+    @Enumerated(EnumType.STRING)
+    private Item item;
+
     // Move ids in slot order. @OrderColumn stores the list index in the "slot" column.
     @ElementCollection
     @CollectionTable(name = "team_member_moves", joinColumns = @JoinColumn(name = "member_id"))
@@ -53,12 +58,13 @@ public class TeamMemberEntity {
 
     protected TeamMemberEntity() { }
 
-    public TeamMemberEntity(TeamEntity team, int position, SpeciesEntity species, int level, Ability ability, List<Integer> moveIds) {
+    public TeamMemberEntity(TeamEntity team, int position, SpeciesEntity species, int level, Ability ability, Item item, List<Integer> moveIds) {
         this.team = team;
         this.position = position;
         this.species = species;
         this.level = level;
         this.ability = ability;
+        this.item = item == Item.NONE ? null : item;
         this.moveIds = new ArrayList<>(moveIds);
     }
 
@@ -68,5 +74,6 @@ public class TeamMemberEntity {
     public SpeciesEntity getSpecies() { return species; }
     public int getLevel() { return level; }
     public Ability getAbility() { return ability != null ? ability : species.getAbilities().getFirst(); }
+    public Item getItem() { return item == null ? Item.NONE : item; }
     public List<Integer> getMoveIds() { return moveIds; }
 }

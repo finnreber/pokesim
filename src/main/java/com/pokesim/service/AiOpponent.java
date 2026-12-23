@@ -6,6 +6,7 @@ import com.pokesim.engine.BattleEngine;
 import com.pokesim.engine.BattlePokemon;
 import com.pokesim.engine.BattleSide;
 import com.pokesim.engine.DamageCalculator;
+import com.pokesim.engine.Item;
 import com.pokesim.engine.Move;
 import com.pokesim.engine.MoveEffects;
 import com.pokesim.engine.MoveSlot;
@@ -61,7 +62,8 @@ public class AiOpponent {
         if (reply.isPresent()) {
             return new Decision(options.get(reply.get().choice() - 1).action(), clean(reply.get().comment()), "LLM");
         }
-        return new Decision(options.stream().max(Comparator.comparingDouble(Option::score)).orElseThrow().action(), null, "RULES");
+        String source = options.size() == 1 ? null : "RULES";   // nobody chose when there was no choice
+        return new Decision(options.stream().max(Comparator.comparingDouble(Option::score)).orElseThrow().action(), null, source);
     }
 
     /** Which healthy teammate to send out after a faint. */
@@ -78,9 +80,8 @@ public class AiOpponent {
         BattlePokemon foe = battle.side(me.opponent()).active();
         BattlePokemon active = side.active();
         List<Option> options = new ArrayList<>();
-        for (int i = 0; i < active.moves().size(); i++) {
+        for (int i : active.usableMoves()) {
             MoveSlot slot = active.moves().get(i);
-            if (slot.pp() <= 0) continue;
             options.add(new Option(new PendingAction(ActionKind.MOVE, i), "Use " + describe(slot.move(), foe),
                     moveScore(active, foe, slot.move())));
         }
@@ -114,12 +115,15 @@ public class AiOpponent {
      * HP, and a stat change 25% while the user is healthy, but only up to 2 stages. Zero for anything that would fail.
      */
     private double moveScore(BattlePokemon user, BattlePokemon foe, Move move) {
-        if (move.targetsFoe() && foe.ability().immuneTo(move)) return 0;
+        if (move.targetsFoe() && (foe.ability().immuneTo(move) || (foe.isHidden() && !foe.charge().reachedBy(move)))) return 0;
+        if (!move.isDamaging() && user.item().locksMove()) return 0;
         double hitChance = move.accuracy() == null ? 1 : move.accuracy() / 100.0;
         if (move.isDamaging()) {
             int damage = Math.min(foe.currentHp(), calculator.calculate(user, foe, move, false, AVERAGE_ROLL));
             int drained = Math.min(user.maxHp() - user.currentHp(), damage * move.effects().drainPercent() / 100);
-            return hitChance * (damage + drained);
+            // Two-turn moves deal their damage half as often, and the foe sees them coming.
+            double pace = move.effects().charge() != null || move.effects().recharge() ? 0.55 : 1;
+            return hitChance * pace * (damage + drained);
         }
         MoveEffects effects = move.effects();
         if (effects.healPercent() > 0) {
@@ -140,6 +144,7 @@ public class AiOpponent {
     private String prompt(Battle battle, Side me, List<Option> options) {
         BattleSide foe = battle.side(me.opponent());
         StringBuilder text = new StringBuilder("Your active Pokemon: ").append(describe(battle.side(me).active()))
+                .append(battle.side(me).active().item() == Item.NONE ? "" : ", holding " + battle.side(me).active().item().label())
                 .append("\nOpponent's active Pokemon: ").append(describe(foe.active())).append("\nOpponent's bench: ")
                 .append(bench(foe).isEmpty() ? "none" : String.join("; ", bench(foe).stream().map(i -> describe(foe.team().get(i))).toList()))
                 .append("\n\nOptions:\n");
@@ -150,6 +155,7 @@ public class AiOpponent {
     private static String describe(BattlePokemon p) {
         return p.name() + " (" + p.types() + ", level " + p.level() + ", " + p.currentHp() + "/" + p.maxHp() + " HP, ability " + p.ability().label()
                 + (p.status() == StatusCondition.NONE ? "" : ", " + p.status()) + (p.isConfused() ? ", confused" : "")
+                + (p.isHidden() ? ", out of reach of most moves this turn" : "")
                 + (p.stages().isEmpty() ? "" : ", stat stages " + p.stages()) + ")";
     }
 

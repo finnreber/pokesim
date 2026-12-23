@@ -20,7 +20,7 @@ class BattleFuzzTest {
 
     private Move randomMove(Random r, boolean forceDamaging) {
         PokemonType t = TYPES[r.nextInt(TYPES.length)];
-        int kind = forceDamaging ? 0 : r.nextInt(8);
+        int kind = forceDamaging ? 0 : r.nextInt(10);
         int pp = 1 + r.nextInt(12);
         return switch (kind) {
             case 0, 1 -> Move.damaging("D" + r.nextInt(999), t, 20 + r.nextInt(100), r.nextBoolean() ? null : 60 + r.nextInt(41), pp);
@@ -29,6 +29,9 @@ class BattleFuzzTest {
                     StatusCondition.values()[1 + r.nextInt(5)], 1 + r.nextInt(100), 0);
             case 4 -> new Move("E" + r.nextInt(999), t, 20 + r.nextInt(80), 90, pp, 0, StatusCondition.NONE, 0, 0, randomEffects(r, r.nextInt(101)));
             case 5, 6 -> new Move("B" + r.nextInt(999), t, 0, r.nextBoolean() ? null : 85, pp, 0, StatusCondition.NONE, 0, 0, randomEffects(r, 100));
+            case 7, 8 -> new Move(r.nextInt(4) == 0 ? "earthquake" : "C" + r.nextInt(999), t, 60 + r.nextInt(90), 90, pp, 0, StatusCondition.NONE, 0, 0,
+                    new MoveEffects(null, false, 0, 0, 0, 0, 0, 0, r.nextBoolean(), r.nextInt(3) == 0 ? null : Charge.values()[r.nextInt(4)],
+                            r.nextInt(3) == 0, r.nextInt(3) == 0, r.nextInt(3) == 0));
             default -> Move.status("T" + r.nextInt(999), t, r.nextBoolean() ? null : 70 + r.nextInt(31), pp,
                     StatusCondition.values()[1 + r.nextInt(5)]);
         };
@@ -50,7 +53,8 @@ class BattleFuzzTest {
             for (int m = r.nextInt(4); m > 0; m--) moves.add(randomMove(r, false));
             PokemonType t = TYPES[r.nextInt(TYPES.length)];
             BattlePokemon plain = mon("M" + i, t, 1 + r.nextInt(150), 20 + r.nextInt(180), moves.toArray(new Move[0]));
-            team.add(new BattlePokemon(plain.species(), plain.level(), plain.stats(), moves, Ability.values()[r.nextInt(Ability.values().length)]));
+            team.add(new BattlePokemon(plain.species(), plain.level(), plain.stats(), moves, Ability.values()[r.nextInt(Ability.values().length)],
+                    Item.values()[r.nextInt(Item.values().length)]));
         }
         return new BattleSide(id, team);
     }
@@ -61,8 +65,7 @@ class BattleFuzzTest {
         for (int i = 0; i < s.team().size(); i++) if (!s.team().get(i).isFainted() && i != s.activeIndex()) alive.add(i);
         if (!alive.isEmpty() && !BattleEngine.isTrapped(b, side) && r.nextInt(8) == 0) return new Action.Switch(alive.get(r.nextInt(alive.size())));
         BattlePokemon active = s.active();
-        List<Integer> usable = new ArrayList<>();
-        for (int i = 0; i < active.moves().size(); i++) if (active.moves().get(i).pp() > 0) usable.add(i);
+        List<Integer> usable = active.usableMoves();
         return move(usable.isEmpty() ? 0 : usable.get(r.nextInt(usable.size())));
     }
 
@@ -76,7 +79,8 @@ class BattleFuzzTest {
                 p.stages().forEach((stat, stage) -> assertTrue(stage != 0 && Math.abs(stage) <= 6, "stage out of range, " + ctx));
                 assertTrue(p.confusionTurns() >= 0 && p.confusionTurns() <= 5, "confusion out of range, " + ctx);
                 assertFalse(p.hasFlinched(), "flinch outlived its turn, " + ctx);
-                if (p != b.side(side).active()) assertTrue(p.stages().isEmpty() && !p.isConfused(), "benched but still changed, " + ctx);
+                if (p != b.side(side).active()) assertTrue(p.stages().isEmpty() && !p.isConfused() && p.moveLock() == null, "benched but still changed, " + ctx);
+                if (p.moveLock() == MoveLock.CHOICE) assertTrue(p.item().locksMove(), "locked without the item, " + ctx);
                 for (MoveSlot m : p.moves()) assertTrue(m.pp() >= 0 && m.pp() <= m.move().pp(), "PP out of range, " + ctx);
             }
         }

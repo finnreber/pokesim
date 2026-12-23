@@ -4,6 +4,12 @@ import { type Field, fieldOf, pretty, readable, sentence } from '../replay'
 import { Log, Stage, useStage } from '../Stage'
 import { ErrorText, Sprite, typeColor } from '../ui'
 
+const LOCKS = {
+  CHARGING: (name: string, move: string) => `${name} is in the middle of ${move}. Choose it again to attack.`,
+  RECHARGING: (name: string, move: string) => `${name} must rest after ${move}. Choose it to pass this turn.`,
+  CHOICE: (name: string, move: string) => `Choice Band: ${name} can only use ${move} until it switches out.`,
+}
+
 type ActionResult = { battle: Battle; events: BattleEvent[] }
 
 export function BattlePage({ id }: { id: string }) {
@@ -98,7 +104,7 @@ export function BattlePage({ id }: { id: string }) {
   const active = battle.you.team[battle.you.activeIndex]
   const canAct = battle.awaitingYourAction && !sending && !stage.playing
   const mustReplace = battle.phase === 'AWAITING_REPLACEMENT'
-  const struggling = active.moves!.every((m) => m.pp === 0)
+  const struggling = battle.usableMoves.length === 0
   const over = battle.phase === 'FINISHED'
   const message = stage.playing ? (stage.log.at(-1)?.text ?? '')
     : sending ? `${foeName} is thinking…`
@@ -120,9 +126,9 @@ export function BattlePage({ id }: { id: string }) {
             {!mustReplace && (
               <div className="moves" role="group" aria-label="Moves">
                 {struggling
-                  ? <button disabled={!canAct} onClick={() => act('MOVE', 0)}>Struggle <small>No PP left</small></button>
+                  ? <button disabled={!canAct} onClick={() => act('MOVE', 0)}>Struggle <small>No move it can use has PP left</small></button>
                   : active.moves!.map((m, i) => (
-                    <button key={i} disabled={!canAct || m.pp === 0} style={typeColor(m.type)} onClick={() => act('MOVE', i)}>
+                    <button key={i} disabled={!canAct || !battle.usableMoves.includes(i)} style={typeColor(m.type)} onClick={() => act('MOVE', i)}>
                       {pretty(m.name)}
                       <small>{pretty(m.type)}, {m.power ? `power ${m.power}` : 'status'}<span className="num">PP {m.pp}/{m.maxPp}</span></small>
                       {m.description && <small>{sentence(m.description)}</small>}
@@ -130,6 +136,7 @@ export function BattlePage({ id }: { id: string }) {
                   ))}
               </div>
             )}
+            {battle.moveLock && !mustReplace && !struggling && <p className="hint">{LOCKS[battle.moveLock](pretty(active.species), pretty(active.moves![battle.usableMoves[0]].name))}</p>}
             <div className="bench" role="group" aria-label="Switch Pokémon">
               {battle.you.team.map((p, i) => (
                 <button key={i} disabled={!canAct || p.fainted || i === battle.you.activeIndex || (battle.trapped && !mustReplace)} style={typeColor(p.types[0])} onClick={() => act('SWITCH', i)}
@@ -140,7 +147,7 @@ export function BattlePage({ id }: { id: string }) {
                 </button>
               ))}
             </div>
-            {battle.trapped && !mustReplace && battle.you.team.length > 1 && (
+            {battle.trapped && !mustReplace && (!battle.moveLock || battle.moveLock === 'CHOICE') && battle.you.team.length > 1 && (
               <p className="hint">{pretty(battle.opponent.team[battle.opponent.activeIndex].ability.name)} keeps {pretty(active.species)} from switching out.</p>
             )}
             <button className="quiet" disabled={sending || stage.playing} onClick={forfeit}>Give up</button>

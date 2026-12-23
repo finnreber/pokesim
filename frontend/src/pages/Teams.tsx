@@ -1,5 +1,5 @@
 import { type FormEvent, useEffect, useState } from 'react'
-import { all, api, type Move, type Species, type Team } from '../api'
+import { all, api, type Item, type Move, type Species, type Team } from '../api'
 import { pretty, sentence } from '../replay'
 import { allSpecies, ErrorText, Sprite, typeColor, TypeTag, useLoad } from '../ui'
 
@@ -32,7 +32,9 @@ export function Teams() {
   )
 }
 
-type Draft = { species: Species; level: number; ability: string; learnset: Move[]; moveIds: number[] }
+const ITEM_GROUPS = { BERRY: 'Berries', TYPE_BOOST: 'Stronger attacks of one type', OTHER: 'Other items' }
+
+type Draft = { species: Species; level: number; ability: string; item: string; learnset: Move[]; moveIds: number[] }
 
 /** A sensible starting set: the strongest move of each type, up to four. */
 const starterMoves = (learnset: Move[]) => {
@@ -43,11 +45,12 @@ const starterMoves = (learnset: Move[]) => {
 
 const newDraft = async (species: Species): Promise<Draft> => {
   const learnset = await api<Move[]>(`/species/${species.dexNumber}/moves`)
-  return { species, level: 50, ability: species.abilities[0].name, learnset, moveIds: starterMoves(learnset) }
+  return { species, level: 50, ability: species.abilities[0].name, item: 'NONE', learnset, moveIds: starterMoves(learnset) }
 }
 
 export function TeamEditor({ id }: { id: string | null }) {
   const dex = useLoad(allSpecies)
+  const items = useLoad(() => api<Item[]>('/items'))
   const [name, setName] = useState('')
   const [members, setMembers] = useState<Draft[]>([])
   const [search, setSearch] = useState('')
@@ -64,7 +67,7 @@ export function TeamEditor({ id }: { id: string | null }) {
     if (id) attempt(async () => {
       const [team, species] = await Promise.all([api<Team>(`/teams/${id}`), allSpecies()])
       const drafts = await Promise.all(team.members.map(async (m) => ({
-        ...(await newDraft(species.find((s) => s.dexNumber === m.dexNumber)!)), level: m.level, ability: m.ability, moveIds: m.moves.map((x) => x.id),
+        ...(await newDraft(species.find((s) => s.dexNumber === m.dexNumber)!)), level: m.level, ability: m.ability, item: m.item, moveIds: m.moves.map((x) => x.id),
       })))
       setName(team.name)
       setMembers(drafts)
@@ -83,13 +86,15 @@ export function TeamEditor({ id }: { id: string | null }) {
   })
   const randomize = () => attempt(async () => {
     const shuffled = [...dex.data!].map((s) => [Math.random(), s] as const).sort((a, b) => a[0] - b[0]).map(([, s]) => s)
-    setMembers(await Promise.all(shuffled.slice(0, 6).map(newDraft)))
+    const berries = items.data?.filter((i) => i.kind === 'BERRY') ?? []   // useful to any Pokemon
+    const berry = () => berries[Math.floor(Math.random() * berries.length)]?.name ?? 'NONE'
+    setMembers(await Promise.all(shuffled.slice(0, 6).map(async (s) => ({ ...(await newDraft(s)), item: berry() }))))
     setName((n) => n || 'Random team')
   })
   const save = (e: FormEvent) => {
     e.preventDefault()
     attempt(async () => {
-      const body = { name: name.trim(), members: members.map((m) => ({ dexNumber: m.species.dexNumber, level: m.level, ability: m.ability, moveIds: m.moveIds })) }
+      const body = { name: name.trim(), members: members.map((m) => ({ dexNumber: m.species.dexNumber, level: m.level, ability: m.ability, item: m.item, moveIds: m.moveIds })) }
       await api(id ? `/teams/${id}` : '/teams', id ? 'PUT' : 'POST', body)
       location.hash = '#/teams'
     })
@@ -129,6 +134,19 @@ export function TeamEditor({ id }: { id: string | null }) {
                 : <strong>{pretty(m.ability)}</strong>}
               <span>{m.species.abilities.find((a) => a.name === m.ability)?.description}</span>
             </div>
+            <div className="ability">
+              <label>Item
+                <select value={m.item} onChange={(e) => change(i, { item: e.target.value })}>
+                  <option value="NONE">None</option>
+                  {Object.entries(ITEM_GROUPS).map(([kind, label]) => (
+                    <optgroup key={kind} label={label}>
+                      {items.data?.filter((x) => x.kind === kind).map((x) => <option key={x.name} value={x.name}>{pretty(x.name)}</option>)}
+                    </optgroup>
+                  ))}
+                </select>
+              </label>
+              <span>{items.data?.find((x) => x.name === m.item)?.description}</span>
+            </div>
             <fieldset>
               <legend>Moves ({m.moveIds.length} of 4)</legend>
               {m.learnset.map((move) => (
@@ -157,7 +175,7 @@ export function TeamEditor({ id }: { id: string | null }) {
         </section>
       )}
       <div className="savebar">
-        <ErrorText>{error || dex.error}</ErrorText>
+        <ErrorText>{error || dex.error || items.error}</ErrorText>
         <button disabled={busy || !!problem}>Save team</button>
         {problem && <span className="hint">{problem}</span>}
       </div>

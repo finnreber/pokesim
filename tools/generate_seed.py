@@ -30,7 +30,7 @@ TOOLS_DIR = Path(__file__).resolve().parent
 ROOT = TOOLS_DIR.parent
 CACHE_DIR = TOOLS_DIR / ".cache"
 MIGRATIONS = ROOT / "src/main/resources/db/migration"
-DEFAULT_OUT = MIGRATIONS / "V10__seed_abilities.sql"
+DEFAULT_OUT = MIGRATIONS / "V12__seed_two_turn_moves.sql"
 DEFAULT_REPORT = TOOLS_DIR / "seed_report.txt"
 
 GENERATIONS = {"generation-i": 1, "generation-ii": 2, "generation-iii": 3, "generation-iv": 4,
@@ -54,9 +54,7 @@ INCLUDED_CATEGORIES = {"damage", "ailment", "damage-ailment", "damage-lower", "d
 # Mechanics the engine does not implement yet. Damaging moves here would behave WRONGLY if seeded
 # (e.g. a two-turn move acting instantly), so they are excluded by name. Shrink this list as the engine grows.
 UNSUPPORTED_MOVES = {
-    # two-turn / recharge
-    "solar-beam", "sky-attack", "razor-wind", "skull-bash", "fly", "dig", "dive", "bounce",
-    "hyper-beam", "blast-burn", "frenzy-plant", "hydro-cannon", "focus-punch", "bide",
+    "focus-punch", "bide",
     # multi-hit / locked-in
     "double-slap", "comet-punch", "fury-attack", "pin-missile", "barrage", "spike-cannon",
     "fury-swipes", "double-kick", "twineedle", "bonemerang", "triple-kick", "bone-rush",
@@ -82,8 +80,11 @@ STAGE_NAMES = {"attack": "ATTACK", "defense": "DEFENSE", "special-attack": "SP_A
 # PokeAPI has no history for secondary effects, so these are the Gen 3 values where they differ from today's.
 GEN3_STAT_CHANGES = {"acid": [("DEFENSE", -1)], "crunch": [("SP_DEFENSE", -1)], "growth": [("SP_ATTACK", 1)],
                      "minimize": [("EVASION", 1)], "string-shot": [("SPEED", -1)], "sweet-scent": [("EVASION", -1)],
-                     "rapid-spin": []}
+                     "rapid-spin": [], "skull-bash": [("DEFENSE", 1)]}
 GEN3_NO_FLINCH = {"waterfall"}
+CHARGE_MOVES = {"solar-beam": "IN_PLACE", "sky-attack": "IN_PLACE", "razor-wind": "IN_PLACE", "skull-bash": "IN_PLACE",
+                "fly": "IN_THE_AIR", "bounce": "IN_THE_AIR", "dig": "UNDERGROUND", "dive": "UNDERWATER"}
+RECHARGE_MOVES = {"hyper-beam", "blast-burn", "frenzy-plant", "hydro-cannon"}
 LAST_GEN3_ABILITY = 76   # ability ids are in order of introduction
 # PokeAPI does not say which moves touch the target. These are the damaging ones that do in Gen 3 (which has some oddities:
 # Ancient Power and Overheat do, Covet and Feint Attack do not).
@@ -95,6 +96,7 @@ CONTACT_MOVES = {
     "flame-wheel", "overheat", "ice-punch", "thunder-punch", "spark", "wing-attack", "peck", "drill-peck", "aerial-ace", "vine-whip",
     "poison-fang", "bite", "thief", "crunch", "knock-off", "waterfall", "clamp", "crabhammer", "ancient-power", "lick", "astonish",
     "shadow-punch", "steel-wing", "iron-tail", "metal-claw", "meteor-mash", "megahorn", "leech-life", "dragon-claw",
+    "skull-bash", "fly", "bounce", "dig", "dive",
 }
 STAT_NAMES = {"hp": "hp", "attack": "attack", "defense": "defense", "special-attack": "sp_attack",
               "special-defense": "sp_defense", "speed": "speed"}
@@ -210,7 +212,7 @@ def build_effects(move):
     if changes:
         effects["statChanges"] = [{"stat": stat, "stages": stages} for stat, stages in changes]
         effects["statChance"] = 100 if status else meta.get("stat_chance") or 100
-        if category == "damage-raise" or (move.get("target") or {}).get("name") == "user":
+        if category == "damage-raise" or name == "skull-bash" or (move.get("target") or {}).get("name") == "user":
             effects["onUser"] = True
     if (meta.get("ailment") or {}).get("name") == "confusion":
         effects["confusionChance"] = 100 if status else meta.get("ailment_chance") or 100
@@ -222,6 +224,14 @@ def build_effects(move):
         effects["drainPercent"] = meta["drain"]
     if meta.get("healing"):
         effects["healPercent"] = meta["healing"]
+    if name in CHARGE_MOVES:
+        effects["charge"] = CHARGE_MOVES[name]
+    if name in RECHARGE_MOVES:
+        effects["recharge"] = True
+    if name == "knock-off":
+        effects["knocksOffItem"] = True
+    if name in ("thief", "covet"):
+        effects["stealsItem"] = True
     if name in CONTACT_MOVES:
         effects["contact"] = True
     return effects
