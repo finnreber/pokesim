@@ -138,6 +138,12 @@ If the connection drops, the web app asks every 3 seconds until it is back (and 
 message got lost). Connections live in memory, so running more than one instance would need a shared channel such as
 PostgreSQL LISTEN/NOTIFY. It uses the standard Jakarta API that Tomcat already includes, so there is no extra dependency.
 
+## Starting on a small host
+
+Render's free plan gives a tenth of a CPU and cancels a deploy whose port does not open in time. The Dockerfile therefore
+unpacks the jar and saves the loaded classes from a rehearsal start (class data sharing), which cuts a start from almost
+4 minutes to about 1. The `image` job in CI starts the real image with that little CPU, so a slow start is caught there.
+
 ## Web app
 
 `frontend/` is React + TypeScript, built into the jar by the Dockerfile and served from `/`. `replay.ts` applies the
