@@ -2,15 +2,32 @@ import type { Battle, BattleEvent, Pokemon, Side } from './api'
 
 export type Field = Record<Side, { active: number; team: Pokemon[] }>
 
+/** Same names as the engine's Stat labels, because the log only has the words. */
+export const STATS: Record<string, string> = {
+  ATTACK: 'Attack', DEFENSE: 'Defense', SP_ATTACK: 'Sp. Atk', SP_DEFENSE: 'Sp. Def', SPEED: 'Speed',
+  ACCURACY: 'accuracy', EVASION: 'evasiveness',
+}
+
 /** Applies one logged event to what is on screen, so HP and status change in step with the messages. */
 export function applyEvent(field: Field, e: BattleEvent): Field {
   if (!e.side) return field
   const side = field[e.side]
-  if (e.type === 'SWITCH') return { ...field, [e.side]: { ...side, active: e.amount } }
+  if (e.type === 'SWITCH') {   // stat changes and confusion do not survive leaving the battle
+    const team = side.team.map((p) => ({ ...p, stages: {}, confused: false }))
+    return { ...field, [e.side]: { active: e.amount, team } }
+  }
 
   const change = (p: Pokemon): Partial<Pokemon> => {
     switch (e.type) {
-      case 'DAMAGE': case 'RESIDUAL_DAMAGE': case 'RECOIL': return { currentHp: Math.max(0, p.currentHp - e.amount) }
+      case 'DAMAGE': case 'RESIDUAL_DAMAGE': case 'RECOIL': case 'CONFUSION_DAMAGE': return { currentHp: Math.max(0, p.currentHp - e.amount) }
+      case 'HEALED': return { currentHp: Math.min(p.maxHp, p.currentHp + e.amount) }
+      case 'STAT_CHANGED': {
+        const label = /'s (.+?)( sharply)? (rose|fell)!$/.exec(e.message)?.[1]
+        const stat = Object.keys(STATS).find((s) => STATS[s] === label)
+        return stat ? { stages: { ...p.stages, [stat]: (p.stages[stat] ?? 0) + e.amount } } : {}
+      }
+      case 'CONFUSED': return { confused: true }
+      case 'CONFUSION_ENDED': return { confused: false }
       case 'STATUS_INFLICTED': return { status: /afflicted: (\w+)/.exec(e.message)?.[1] ?? p.status }
       case 'WOKE_UP': case 'THAWED': return { status: 'NONE' }
       case 'FAINTED': return { currentHp: 0, fainted: true }
@@ -37,6 +54,8 @@ export const statusName = (status: string) => STATUS[status] ?? ''
 export const pretty = (name: string) =>
   SPECIAL[name] ?? name.toLowerCase().split(/[-_ ]/).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')
 
+export const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
+
 /** The engine logs "P1's pikachu used quick-attack!"; players should read "Your Pikachu used Quick Attack!". */
 export function readable(e: BattleEvent, field: Field, you: Side | null): string {
   let text = e.message
@@ -54,4 +73,4 @@ export function readable(e: BattleEvent, field: Field, you: Side | null): string
 }
 
 export const delay = (e: BattleEvent) =>
-  ({ TURN_START: 0, DAMAGE: 900, FAINTED: 1000, SWITCH: 900, BATTLE_END: 0 })[e.type] ?? 650
+  ({ TURN_START: 0, DAMAGE: 900, CONFUSION_DAMAGE: 900, FAINTED: 1000, SWITCH: 900, BATTLE_END: 0 })[e.type] ?? 650

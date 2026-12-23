@@ -82,6 +82,15 @@ one transaction, after checking that the battle's `version` has not moved. So a 
 and a double click cannot play two turns. `LlmClient` returns an empty answer on any failure and pauses for 30 seconds;
 `AiOpponent` then plays its highest-scoring option instead.
 
+## Move effects
+
+Everything a move does besides damage and its status condition is one `MoveEffects` value: stat changes, confusion,
+flinching, critical rate, draining, healing. It is stored as JSON (`moves.effects`, and inside saved battles), and an absent
+field means "no such effect". That way a new mechanic needs no new column, and battles saved earlier still load.
+
+Applied Flyway migrations never change. `tools/generate_seed.py` therefore writes a new migration holding only what the
+earlier ones do not have. PokeAPI has no history for secondary effects, so the Gen 3 differences are listed in the script.
+
 ## Web app
 
 `frontend/` is React + TypeScript, built into the jar by the Dockerfile and served from `/`. `replay.ts` applies the
@@ -90,6 +99,6 @@ animation the server's state replaces it. Battles between humans are polled ever
 
 ## Current simplifications (documented, deliberate)
 
-No abilities, held items, natures/IV/EV customization, stat stages, weather, or multi-turn moves yet. Level fixed per team;
+No abilities, held items, natures/IV/EV customization, weather, trapping, or multi-turn moves yet. Level fixed per team;
 IV 31 / EV 0 / neutral nature. Sleep lasts 1-4 lost turns, then the Pokemon wakes and acts the same turn.
-Only moves that are pure damage or inflict a status are seeded (PokeAPI `meta.category`).
+Moves that need a missing mechanic are not seeded; `tools/seed_report.txt` lists them with the reason.

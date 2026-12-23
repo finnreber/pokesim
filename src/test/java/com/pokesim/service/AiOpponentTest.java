@@ -13,10 +13,14 @@ import com.pokesim.engine.BattlePokemon;
 import com.pokesim.engine.BattleSide;
 import com.pokesim.engine.Gen3Rules;
 import com.pokesim.engine.Move;
+import com.pokesim.engine.MoveEffects;
 import com.pokesim.engine.PokemonType;
 import com.pokesim.engine.Side;
 import com.pokesim.engine.Species;
+import com.pokesim.engine.Stat;
 import com.pokesim.engine.StatBlock;
+import com.pokesim.engine.StatChange;
+import com.pokesim.engine.StatusCondition;
 import com.pokesim.persistence.PendingAction;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
@@ -146,5 +150,41 @@ class AiOpponentTest {
         for (int i = 0; i < 15; i++) tired.moves().get(0).usePp();
         assertEquals(new PendingAction(ActionKind.MOVE, 0), ai("m").choose(battle(charmander(), tired), Side.P2).action());
         assertEquals(0, calls.get());
+    }
+
+    private static Move statusMove(String name, MoveEffects effects) {
+        return new Move(name, PokemonType.NORMAL, 0, null, 20, 0, StatusCondition.NONE, 0, 0, effects);
+    }
+
+    @Test @DisplayName("rules: heals when hurt, attacks when healthy")
+    void ruleHealing() {
+        Move recover = statusMove("Recover", new MoveEffects(null, false, 0, 0, 0, 0, 0, 50));
+        BattlePokemon squirtle = pokemon(7, "squirtle", PokemonType.WATER, TACKLE, recover);
+        assertEquals(new PendingAction(ActionKind.MOVE, 0), ai("").choose(battle(charmander(), squirtle), Side.P2).action());
+        squirtle.takeDamage(squirtle.maxHp() * 3 / 4);
+        assertEquals(new PendingAction(ActionKind.MOVE, 1), ai("").choose(battle(charmander(), squirtle), Side.P2).action());
+    }
+
+    @Test @DisplayName("rules: boosts at most twice, then attacks")
+    void ruleBoosting() {
+        Move meditate = statusMove("Meditate", new MoveEffects(List.of(new StatChange(Stat.ATTACK, 1)), true, 100, 0, 0, 0, 0, 0));
+        Move weak = Move.damaging("Weak", PokemonType.NORMAL, 5, 100, 35);
+        BattlePokemon squirtle = pokemon(7, "squirtle", PokemonType.WATER, weak, meditate);
+        Battle battle = battle(charmander(), squirtle);
+        assertEquals(new PendingAction(ActionKind.MOVE, 1), ai("").choose(battle, Side.P2).action());
+        squirtle.changeStage(Stat.ATTACK, 2);
+        assertEquals(new PendingAction(ActionKind.MOVE, 0), ai("").choose(battle, Side.P2).action());
+    }
+
+    @Test @DisplayName("tells the LLM about stat stages, confusion and what a move does")
+    void promptMentionsEffects() {
+        content = "{\"choice\":1,\"comment\":\"\"}";
+        BattlePokemon foe = charmander();
+        foe.changeStage(Stat.DEFENSE, -2);
+        foe.setConfusionTurns(3);
+        Move bite = new Move("Bite", PokemonType.DARK, 60, 100, 25, 0, StatusCondition.NONE, 0, 0, new MoveEffects(null, false, 0, 0, 30, 0, 0, 0));
+        ai("m").choose(battle(foe, pokemon(7, "squirtle", PokemonType.WATER, TACKLE, bite)), Side.P2);
+        assertTrue(lastBody.contains("confused, stat stages {DEFENSE=-2}"), lastBody);
+        assertTrue(lastBody.contains("30% chance: makes the target flinch"), lastBody);
     }
 }

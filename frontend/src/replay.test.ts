@@ -3,7 +3,7 @@ import type { BattleEvent, Pokemon, Side } from './api'
 import { applyEvent, type Field, pretty, readable, statusName } from './replay'
 
 const mon = (species: string): Pokemon => ({
-  dexNumber: 1, species, types: ['NORMAL'], level: 50, currentHp: 100, maxHp: 100, status: 'NONE', fainted: false, moves: null,
+  dexNumber: 1, species, types: ['NORMAL'], level: 50, currentHp: 100, maxHp: 100, status: 'NONE', fainted: false, stages: {}, confused: false, moves: null,
 })
 const field = (): Field => ({ P1: { active: 0, team: [mon('pikachu'), mon('mr-mime')] }, P2: { active: 0, team: [mon('muk')] } })
 const ev = (type: string, side: Side | null, message = '', amount = 0): BattleEvent => ({ turn: 1, type, side, message, amount })
@@ -25,6 +25,15 @@ describe('applyEvent', () => {
     expect(applyEvent(asleep, ev('WOKE_UP', 'P2')).P2.team[0].status).toBe('NONE')
     expect(applyEvent(asleep, ev('TURN_START', null, '', 1))).toBe(asleep)
   })
+})
+
+it('replays stat changes, confusion and healing, and clears them on a switch', () => {
+  const end = [
+    ev('DAMAGE', 'P1', '', 50), ev('HEALED', 'P1', '', 20), ev('STAT_CHANGED', 'P1', "pikachu's Sp. Atk sharply rose!", 2),
+    ev('STAT_CHANGED', 'P1', "pikachu's Sp. Atk fell!", -1), ev('CONFUSED', 'P1'), ev('CONFUSION_DAMAGE', 'P1', '', 10),
+  ].reduce(applyEvent, field())
+  expect(end.P1.team[0]).toMatchObject({ currentHp: 60, stages: { SP_ATTACK: 1 }, confused: true })
+  expect(applyEvent(end, ev('SWITCH', 'P1', '', 1)).P1.team[0]).toMatchObject({ currentHp: 60, stages: {}, confused: false })
 })
 
 describe('readable', () => {

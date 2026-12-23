@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, ApiError, type Battle, type BattleEvent, eventsSince } from '../api'
-import { type Field, fieldOf, pretty, readable } from '../replay'
+import { type Field, fieldOf, pretty, readable, sentence } from '../replay'
 import { Log, Stage, useStage } from '../Stage'
 import { ErrorText, Sprite, typeColor } from '../ui'
 
@@ -110,9 +110,8 @@ export function BattlePage({ id }: { id: string }) {
     <div className="arena">
       <div>
         <h1 className="visually-hidden">Battle against {foeName}</h1>
-        <Stage field={stage.field} near={battle.youAre} nearName={battle.you.username} farName={foeName} current={stage.current} message={message}>
-          {battle.ai?.comment && !stage.playing && !sending && <blockquote className="says">{battle.ai.comment}</blockquote>}
-        </Stage>
+        <Stage field={stage.field} near={battle.youAre} nearName={battle.you.username} farName={foeName} current={stage.current} message={message}
+          note={!stage.playing && !sending ? battle.ai?.comment : null} />
         <ErrorText>{error}</ErrorText>
         {stage.playing && <button className="quiet" onClick={stage.skip}>Skip animation</button>}
         {over && !stage.playing ? <a className="button" href="#/battle">Battle again</a> : !over && (
@@ -125,6 +124,7 @@ export function BattlePage({ id }: { id: string }) {
                     <button key={i} disabled={!canAct || m.pp === 0} style={typeColor(m.type)} onClick={() => act('MOVE', i)}>
                       {pretty(m.name)}
                       <small>{pretty(m.type)}, {m.power ? `power ${m.power}` : 'status'}<span className="num">PP {m.pp}/{m.maxPp}</span></small>
+                      {m.description && <small>{sentence(m.description)}</small>}
                     </button>
                   ))}
               </div>

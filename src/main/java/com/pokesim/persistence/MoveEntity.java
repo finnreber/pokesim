@@ -1,6 +1,7 @@
 package com.pokesim.persistence;
 
 import com.pokesim.engine.Move;
+import com.pokesim.engine.MoveEffects;
 import com.pokesim.engine.PokemonType;
 import com.pokesim.engine.StatusCondition;
 import jakarta.persistence.Column;
@@ -9,6 +10,8 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "moves")
@@ -37,6 +40,10 @@ public class MoveEntity {
     @Column(name = "recoil_divisor", nullable = false)
     private short recoilDivisor;
 
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(nullable = false)
+    private MoveEffects effects;
+
     protected MoveEntity() { }
 
     public Integer getId() { return id; }
@@ -53,6 +60,6 @@ public class MoveEntity {
 
     /** Bridge from the database model to the pure engine model. */
     public Move toEngine() {
-        return new Move(name, type, power, getAccuracy(), pp, priority, ailment, ailmentChance, recoilDivisor);
+        return new Move(name, type, power, getAccuracy(), pp, priority, ailment, ailmentChance, recoilDivisor, effects);
     }
 }

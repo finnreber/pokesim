@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """
-One-time generator: PokeAPI -> Flyway migration (V2__seed_gen1_firered.sql).
+PokeAPI -> Flyway migration. V2 seeded the first moves; applied migrations are frozen, so each time the engine learns a
+mechanic this writes a NEW migration with only the difference: new rows, plus the effects of moves that were already there.
 
 Why a generator instead of a runtime import?
   * The deployed API never calls PokeAPI (no runtime dependency, no rate limits, deterministic data).
@@ -16,6 +17,8 @@ applies `past_types` (species) and `past_values` (moves) to rewind to the target
 import argparse
 import datetime
 import json
+import re
+import sqlite3
 import sys
 import time
 import urllib.error
@@ -26,7 +29,8 @@ API = "https://pokeapi.co/api/v2"
 TOOLS_DIR = Path(__file__).resolve().parent
 ROOT = TOOLS_DIR.parent
 CACHE_DIR = TOOLS_DIR / ".cache"
-DEFAULT_OUT = ROOT / "src/main/resources/db/migration/V2__seed_gen1_firered.sql"
+MIGRATIONS = ROOT / "src/main/resources/db/migration"
+DEFAULT_OUT = MIGRATIONS / "V7__seed_move_effects.sql"
 DEFAULT_REPORT = TOOLS_DIR / "seed_report.txt"
 
 GENERATIONS = {"generation-i": 1, "generation-ii": 2, "generation-iii": 3, "generation-iv": 4,
@@ -43,8 +47,9 @@ VERSION_GROUPS = ["red-blue", "yellow", "gold-silver", "crystal", "ruby-sapphire
                   "scarlet-violet", "the-teal-mask", "the-indigo-disk"]
 
 # PokeAPI move "meta.category" values the engine can represent (secondary effects we cannot model are
-# stripped and listed in the report). Everything else (heal, stat-only, OHKO, field effects...) is skipped.
-INCLUDED_CATEGORIES = {"damage", "ailment", "damage-ailment", "damage-lower", "damage-raise"}
+# stripped and listed in the report). Everything else (OHKO, field effects...) is skipped.
+INCLUDED_CATEGORIES = {"damage", "ailment", "damage-ailment", "damage-lower", "damage-raise", "net-good-stats", "swagger",
+                       "heal", "damage-heal"}
 
 # Mechanics the engine does not implement yet. Damaging moves here would behave WRONGLY if seeded
 # (e.g. a two-turn move acting instantly), so they are excluded by name. Shrink this list as the engine grows.
@@ -63,14 +68,22 @@ UNSUPPORTED_MOVES = {
     # self-KO, delayed, reflect-damage
     "self-destruct", "explosion", "future-sight", "doom-desire", "counter", "mirror-coat",
     "struggle",
-    # the stat drop is the move's cost; without stat stages they would be strictly better than their peers
-    "overheat", "superpower",
+    # doubles the next Electric move (its Sp. Def boost came later), needs Stockpile
+    "charge", "swallow",
 }
 
 LEARN_METHODS = {"level-up", "machine", "tutor"}   # egg moves are not learnable on a caught Pokemon
 AILMENT_MAP = {"paralysis": "PARALYSIS", "sleep": "SLEEP", "freeze": "FREEZE", "burn": "BURN",
                "poison": "POISON"}
 BADLY_POISONS = {"toxic", "poison-fang"}           # PokeAPI calls these plain "poison"
+STAGE_NAMES = {"attack": "ATTACK", "defense": "DEFENSE", "special-attack": "SP_ATTACK", "special-defense": "SP_DEFENSE",
+               "speed": "SPEED", "accuracy": "ACCURACY", "evasion": "EVASION"}
+
+# PokeAPI has no history for secondary effects, so these are the Gen 3 values where they differ from today's.
+GEN3_STAT_CHANGES = {"acid": [("DEFENSE", -1)], "crunch": [("SP_DEFENSE", -1)], "growth": [("SP_ATTACK", 1)],
+                     "minimize": [("EVASION", 1)], "string-shot": [("SPEED", -1)], "sweet-scent": [("EVASION", -1)],
+                     "rapid-spin": []}
+GEN3_NO_FLINCH = {"waterfall"}
 STAT_NAMES = {"hp": "hp", "attack": "attack", "defense": "defense", "special-attack": "sp_attack",
               "special-defense": "sp_defense", "speed": "speed"}
 
@@ -161,6 +174,33 @@ def recoil_divisor(meta):
     return round(100 / -drain) if drain < 0 else 0
 
 
+def build_effects(move):
+    """Everything besides damage and status, shaped like the engine's MoveEffects. Leaves out whatever does not apply."""
+    name, meta = move["name"], move.get("meta") or {}
+    category = (meta.get("category") or {}).get("name")
+    status = move["damage_class"]["name"] == "status"
+    changes = GEN3_STAT_CHANGES.get(name)
+    if changes is None:
+        changes = [(STAGE_NAMES[c["stat"]["name"]], c["change"]) for c in move.get("stat_changes") or []]
+    effects = {}
+    if changes:
+        effects["statChanges"] = [{"stat": stat, "stages": stages} for stat, stages in changes]
+        effects["statChance"] = 100 if status else meta.get("stat_chance") or 100
+        if category == "damage-raise" or (move.get("target") or {}).get("name") == "user":
+            effects["onUser"] = True
+    if (meta.get("ailment") or {}).get("name") == "confusion":
+        effects["confusionChance"] = 100 if status else meta.get("ailment_chance") or 100
+    if meta.get("flinch_chance") and name not in GEN3_NO_FLINCH:
+        effects["flinchChance"] = meta["flinch_chance"]
+    if meta.get("crit_rate"):
+        effects["critStage"] = meta["crit_rate"]
+    if (meta.get("drain") or 0) > 0:
+        effects["drainPercent"] = meta["drain"]
+    if meta.get("healing"):
+        effects["healPercent"] = meta["healing"]
+    return effects
+
+
 def build_move_row(move, version_group, target_gen):
     """Returns (row | None, exclusion_reason | None, stripped_effects)."""
     name = move["name"]
@@ -182,9 +222,10 @@ def build_move_row(move, version_group, target_gen):
         return None, "no PP value", []
 
     ailment, raw_ailment = map_ailment(name, meta)
+    effects = build_effects(move)
     stripped = []
     if move["damage_class"]["name"] == "status":
-        if ailment == "NONE":
+        if ailment == "NONE" and not effects:
             return None, f"status move with unsupported effect ({raw_ailment})", []
         power, chance = 0, 100
     else:
@@ -194,20 +235,14 @@ def build_move_row(move, version_group, target_gen):
         chance = meta.get("ailment_chance") or 0
         if ailment == "NONE":
             chance = 0
-            if raw_ailment != "none":
+            if raw_ailment not in ("none", "confusion"):
                 stripped.append(f"ailment '{raw_ailment}'")
         elif chance == 0:
             chance = 100
-        if category in ("damage-lower", "damage-raise"):
-            stripped.append("stat change")
-        if meta.get("flinch_chance"):
-            stripped.append("flinch")
-        if meta.get("crit_rate"):
-            stripped.append("high crit rate")
 
     row = {"id": move["id"], "name": name, "generation": generation, "type": move_type, "power": power,
            "accuracy": values["accuracy"], "pp": values["pp"], "priority": move.get("priority", 0),
-           "ailment": ailment, "ailment_chance": chance, "recoil_divisor": recoil_divisor(meta)}
+           "ailment": ailment, "ailment_chance": chance, "recoil_divisor": recoil_divisor(meta), "effects": effects}
     return row, None, stripped
 
 
@@ -227,6 +262,8 @@ def sql_value(v):
         return "NULL"
     if isinstance(v, int):
         return str(v)
+    if isinstance(v, dict):
+        v = json.dumps(v)
     return "'" + str(v).replace("'", "''") + "'"
 
 
@@ -239,19 +276,46 @@ def insert_statement(table, columns, rows):
 SPECIES_COLS = ["id", "dex_number", "name", "generation", "primary_type", "secondary_type", "base_hp",
                 "base_attack", "base_defense", "base_sp_attack", "base_sp_defense", "base_speed"]
 MOVE_COLS = ["id", "name", "generation", "type", "power", "accuracy", "pp", "priority", "ailment",
-             "ailment_chance", "recoil_divisor"]
+             "ailment_chance", "recoil_divisor", "effects"]
 
 
-def generate_sql(species_rows, move_rows, learn_rows, version_group, generated_on):
+def load_seeded(migrations, before):
+    """What the earlier migrations already put in the database: run them in SQLite and look."""
+    con = sqlite3.connect(":memory:")
+    number = lambda path: int(re.match(r"V(\d+)__", path.name).group(1))
+    for path in sorted(migrations.glob("V*.sql"), key=number):
+        sql = path.read_text(encoding="utf-8")
+        if number(path) < before and re.search(r"(CREATE|INSERT INTO|ALTER|UPDATE).*\b(moves|learnable_move)\b", sql):
+            con.executescript("\n".join(l for l in sql.splitlines() if not l.startswith("SELECT setval")))
+    columns = MOVE_COLS[:-1]   # effects are always rewritten
+    seeded = {"species": {r[0] for r in con.execute("SELECT id FROM pokemon_species")},
+            "moves": {r[0]: dict(zip(columns, r)) for r in con.execute(f"SELECT {', '.join(columns)} FROM moves")},
+            "learnable": set(con.execute("SELECT species_id, move_id, version_group FROM learnable_move"))}
+    con.close()
+    return seeded
+
+
+def generate_sql(species_rows, move_rows, learn_rows, seeded, version_group, generated_on):
+    """Only the difference from what is already seeded."""
+    for row in move_rows:
+        old = seeded["moves"].get(row["id"])
+        if old and any(old[c] != row[c] for c in old):
+            raise ValueError(f"{row['name']}: base values changed since it was seeded; decide how to migrate that by hand")
+    new_species = [r for r in species_rows if r["id"] not in seeded["species"]]
+    new_moves = [r for r in move_rows if r["id"] not in seeded["moves"]]
+    updated = [r for r in move_rows if r["id"] in seeded["moves"] and r["effects"]]
+    new_learn = [r for r in learn_rows if (r["species_id"], r["move_id"], r["version_group"]) not in seeded["learnable"]]
+
     parts = [f"-- GENERATED by tools/generate_seed.py on {generated_on} from PokeAPI. Do not edit by hand.",
-             f"-- Ruleset-era data for '{version_group}'. Regenerate with the script, do not patch this file.",
-             "",
-             insert_statement("pokemon_species", SPECIES_COLS, species_rows), "",
-             insert_statement("moves", MOVE_COLS, move_rows), "",
-             insert_statement("learnable_move", ["species_id", "move_id", "version_group"], learn_rows), "",
-             "-- Explicit ids were inserted, so move the serial counters past them.",
-             "SELECT setval(pg_get_serial_sequence('pokemon_species', 'id'), (SELECT MAX(id) FROM pokemon_species));",
-             "SELECT setval(pg_get_serial_sequence('moves', 'id'), (SELECT MAX(id) FROM moves));", ""]
+             f"-- Data for '{version_group}' that earlier migrations do not have yet.", ""]
+    parts += [f"UPDATE moves SET effects = {sql_value(r['effects'])} WHERE id = {r['id']};   -- {r['name']}" for r in updated]
+    for table, columns, rows in (("pokemon_species", SPECIES_COLS, new_species), ("moves", MOVE_COLS, new_moves),
+                                 ("learnable_move", ["species_id", "move_id", "version_group"], new_learn)):
+        if rows:
+            parts += ["", insert_statement(table, columns, rows)]
+    parts += ["", "-- Explicit ids were inserted, so move the serial counters past them.",
+              "SELECT setval(pg_get_serial_sequence('pokemon_species', 'id'), (SELECT MAX(id) FROM pokemon_species));",
+              "SELECT setval(pg_get_serial_sequence('moves', 'id'), (SELECT MAX(id) FROM moves));", ""]
     return "\n".join(parts)
 
 
@@ -355,7 +419,8 @@ def main():
 
     print("Fetching from PokeAPI (cached in tools/.cache)...", file=sys.stderr)
     species, moves, learn, report = build_dataset(fetch, args.dex_max, args.version_group, args.target_gen)
-    args.out.write_text(generate_sql(species, moves, learn, args.version_group, datetime.date.today()), encoding="utf-8")
+    seeded = load_seeded(MIGRATIONS, before=int(re.match(r"V(\d+)__", args.out.name).group(1)))
+    args.out.write_text(generate_sql(species, moves, learn, seeded, args.version_group, datetime.date.today()), encoding="utf-8")
     args.report.write_text(format_report(report), encoding="utf-8")
     print(f"Wrote {args.out}\nWrote {args.report}\n"
           f"{report['species']} species, {report['moves']} moves, {report['learnable']} learnset rows", file=sys.stderr)

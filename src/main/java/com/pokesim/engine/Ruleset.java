@@ -16,7 +16,16 @@ public interface Ruleset {
 
     boolean canBeAfflicted(BattlePokemon target, StatusCondition status);
 
-    int criticalHitDenominator();   // 16 means a 1/16 chance
+    /** 16 means a 1/16 chance. Stage 0 is a normal move; high-critical moves are at stage 1. */
+    int criticalHitDenominator(int critStage);
+    /** Attack, defense and speed multiplier, as a percentage, for a stage from -6 to +6. */
+    int statStagePercent(int stage);
+    /** Hit chance multiplier, as a percentage, for (user's accuracy - target's evasion) from -6 to +6. */
+    int accuracyStagePercent(int stage);
+    int minConfusionTurns();
+    int maxConfusionTurns();
+    int confusionSelfHitPercent();
+    int confusionSelfHitPower();
     int criticalHitMultiplier();
     double stabMultiplier();
     int fullParalysisChancePercent();

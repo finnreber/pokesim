@@ -121,6 +121,6 @@ public class DexService {
         // Physical/special comes from the ruleset (Gen 3: decided by type), not from the database.
         return new MoveResponse(m.getId(), m.getName(), m.getType().name(), rules.categoryOf(m.toEngine()).name(),
                 m.getPower(), m.getAccuracy(), m.getPp(), m.getPriority(), m.getAilment().name(),
-                m.getAilmentChance(), m.getRecoilDivisor());
+                m.getAilmentChance(), m.getRecoilDivisor(), m.toEngine().describe());
     }
 }

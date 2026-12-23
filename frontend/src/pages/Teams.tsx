@@ -1,6 +1,6 @@
 import { type FormEvent, useEffect, useState } from 'react'
 import { all, api, type Move, type Species, type Team } from '../api'
-import { pretty } from '../replay'
+import { pretty, sentence } from '../replay'
 import { allSpecies, ErrorText, Sprite, typeColor, TypeTag, useLoad } from '../ui'
 
 export function Teams() {
@@ -120,7 +120,7 @@ export function TeamEditor({ id }: { id: string | null }) {
             <fieldset>
               <legend>Moves ({m.moveIds.length} of 4)</legend>
               {m.learnset.map((move) => (
-                <label key={move.id} className="pick" style={typeColor(move.type)}>
+                <label key={move.id} className="pick" style={typeColor(move.type)} title={sentence(move.description) || undefined}>
                   <input type="checkbox" checked={m.moveIds.includes(move.id)} disabled={m.moveIds.length >= 4 && !m.moveIds.includes(move.id)} onChange={() => toggle(i, move.id)} />
                   {pretty(move.name)} <span className="num">{move.power || 'status'}</span>
                 </label>

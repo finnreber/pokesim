@@ -1,8 +1,13 @@
 package com.pokesim.engine;
 
 import java.util.List;
+import java.util.Map;
 
 /** Everything needed to rebuild one Pokemon exactly, so a saved battle never depends on later data changes. */
 public record PokemonSnapshot(int dexNumber, String name, List<PokemonType> types, StatBlock baseStats, int level,
                               StatBlock stats, List<MoveState> moves, int currentHp, StatusCondition status,
-                              int sleepTurns, int toxicCounter) { }
+                              int sleepTurns, int toxicCounter, Map<Stat, Integer> stages, int confusionTurns) {
+    public PokemonSnapshot {
+        stages = stages == null ? Map.of() : Map.copyOf(stages);   // null in battles saved before stat stages existed
+    }
+}

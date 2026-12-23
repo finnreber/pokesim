@@ -4,7 +4,7 @@ export type BaseStats = { hp: number; attack: number; defense: number; spAttack:
 export type SpeciesDetail = Species & { baseStats: BaseStats }
 export type Move = {
   id: number; name: string; type: string; category: string; power: number; accuracy: number | null
-  pp: number; priority: number; ailment: string; ailmentChance: number; recoilDivisor: number
+  pp: number; priority: number; ailment: string; ailmentChance: number; recoilDivisor: number; description: string
 }
 export type Team = {
   id: string; name: string
@@ -12,8 +12,8 @@ export type Team = {
 }
 export type Pokemon = {
   dexNumber: number; species: string; types: string[]; level: number; currentHp: number; maxHp: number
-  status: string; fainted: boolean
-  moves: { name: string; type: string; power: number; pp: number; maxPp: number }[] | null
+  status: string; fainted: boolean; stages: Record<string, number>; confused: boolean
+  moves: { name: string; type: string; power: number; pp: number; maxPp: number; description: string }[] | null
 }
 export type SideView = { username: string; activeIndex: number; team: Pokemon[] }
 export type Battle = {
