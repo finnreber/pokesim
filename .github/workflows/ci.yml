@@ -52,3 +52,26 @@ jobs:
         with:
           name: jacoco-report
           path: target/site/jacoco
+
+  # The free host kills a deploy that takes too long to start, so start the real image with as little CPU as it gives.
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t pokesim .
+      - name: The class archive is usable
+        run: docker run --rm --entrypoint java pokesim -Xshare:on -XX:SharedArchiveFile=app.jsa -cp app.jar -version
+      - name: Starts within 150 seconds on a tenth of a CPU
+        run: |
+          docker network create net
+          docker run -d --name db --network net -e POSTGRES_USER=pokesim -e POSTGRES_PASSWORD=pokesim postgres:16
+          until docker exec db pg_isready -h localhost -U pokesim; do sleep 1; done
+          docker run -d --name app --network net -p 8080:8080 --cpus 0.1 --memory 512m \
+            -e DB_URL=jdbc:postgresql://db:5432/pokesim \
+            -e JAVA_TOOL_OPTIONS="-XX:+UseSerialGC -Xmx200m -XX:MaxMetaspaceSize=160m -XX:ReservedCodeCacheSize=64m -Xss512k" pokesim
+          for i in $(seq 150); do
+            if (exec 3<>/dev/tcp/localhost/8080) 2>/dev/null && docker logs app 2>&1 | grep "Started PokesimApplication"; then exit 0; fi
+            sleep 1
+          done
+          docker logs app
+          exit 1
