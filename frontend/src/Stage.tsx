@@ -49,6 +49,7 @@ function Plate({ p, name, showHp }: { p: Pokemon; name: string; showHp: boolean 
     <div className="plate">
       <div className="plate-owner"><span>{name}</span>{p.ability.name !== 'NONE' && <span title={p.ability.description}>{pretty(p.ability.name)}</span>}</div>
       <div className="plate-name"><strong>{pretty(p.species)}</strong> <span>Lv {p.level}</span></div>
+      {p.item && <div className="plate-item" title={p.item.description}>Holding {pretty(p.item.name)}</div>}
       <div className="hp" role="meter" aria-label={`${pretty(p.species)} HP`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}
         data-level={percent > 50 ? 'high' : percent > 20 ? 'mid' : 'low'}>
         <i style={{ width: `${percent}%` }} />
@@ -85,7 +86,7 @@ export function Stage({ field, near, nearName, farName, current, message, note }
     const hit = (current?.type === 'DAMAGE' || current?.type === 'CONFUSION_DAMAGE') && current.side === side
     return (
       <div className={`half ${back ? 'near' : 'far'}`} style={typeColor(p.types[0])}>
-        <div key={`${active}`} className="mon" data-hit={hit || undefined} data-fainted={p.fainted || undefined}>
+        <div key={`${active}`} className="mon" data-hit={hit || undefined} data-fainted={p.fainted || undefined} data-hidden={p.hidden || undefined}>
           <Sprite dex={p.dexNumber} name={p.species} back={back} />
         </div>
         <div className="info">

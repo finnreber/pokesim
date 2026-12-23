@@ -337,7 +337,7 @@ public class BattleService {
         for (TeamMemberEntity member : team.getMembers()) {
             List<Move> memberMoves = member.getMoveIds().stream().map(mid -> byId.get(mid).toEngine()).toList();
             party.add(BattlePokemon.create(EngineMapper.species(member.getSpecies()), member.getLevel(), memberMoves,
-                    member.getAbility(), rules));
+                    member.getAbility(), member.getItem(), rules));
         }
         return new BattleSide(id, party);
     }
@@ -369,12 +369,16 @@ public class BattleService {
         SideSnapshot theirs = me == Side.P1 ? snapshot.p2() : snapshot.p1();
         Map<UUID, String> names = usernames(List.of(b));
 
+        Battle live = theirs == null ? null : BattleSnapshots.restore(snapshot);
+        BattlePokemon active = live == null ? null : live.side(me).active();
+
         String winner = null;
         if (b.getPhase() == BattlePhase.FINISHED) {
             winner = b.getWinnerId() == null ? "DRAW" : b.getWinnerId().equals(viewerId) ? "YOU" : "OPPONENT";
         }
         return new BattleView(b.getId(), b.getPhase().name(), snapshot.turn(), me.name(), awaitingAction(b, me), winner,
-                theirs != null && BattleEngine.isTrapped(BattleSnapshots.restore(snapshot), me),
+                live != null && BattleEngine.isTrapped(live, me), active == null ? List.of() : active.usableMoves(),
+                active == null ? null : active.moveLock(),
                 sideView(names.get(viewerId), mine, true),
                 theirs == null ? null : sideView(names.get(opponentId), theirs, false),
                 isVsAi(b) ? new AiNote(b.getAiComment(), b.getAiSource()) : null);

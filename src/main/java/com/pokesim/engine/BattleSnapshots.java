@@ -26,7 +26,8 @@ public final class BattleSnapshots {
         }).toList();
         return new PokemonSnapshot(p.species().dexNumber(), p.name(), p.types(), p.species().baseStats(), p.level(),
                 p.stats(), moves, p.currentHp(), p.status(), p.sleepTurns(), p.toxicCounter(), p.stages(),
-                p.confusionTurns(), p.ownAbility(), p.ability(), p.hasEntered(), p.isFired());
+                p.confusionTurns(), p.ownAbility(), p.ability(), p.hasEntered(), p.isFired(), p.item(),
+                p.committedMove(), p.isRecharging(), p.choiceMove());
     }
 
     public static Battle restore(BattleSnapshot snapshot) {
@@ -45,9 +46,10 @@ public final class BattleSnapshots {
     private static BattlePokemon restore(PokemonSnapshot s) {
         Species species = new Species(s.dexNumber(), s.name(), s.types(), s.baseStats());
         List<Move> moves = s.moves().stream().map(MoveState::toMove).toList();
-        BattlePokemon pokemon = new BattlePokemon(species, s.level(), s.stats(), moves, s.ownAbility());
+        BattlePokemon pokemon = new BattlePokemon(species, s.level(), s.stats(), moves, s.ownAbility(), s.item());
         pokemon.restoreState(s.currentHp(), s.status(), s.sleepTurns(), s.toxicCounter(), s.stages(), s.confusionTurns(),
                 s.ability(), s.entered(), s.fired());
+        pokemon.restoreChoices(s.committedMove(), s.recharging(), s.choiceMove());
         for (int i = 0; i < s.moves().size(); i++) pokemon.moves().get(i).setPp(s.moves().get(i).pp());
         return pokemon;
     }

@@ -262,4 +262,21 @@ class TeamApiIntegrationTest extends IntegrationTestBase {
                 .andExpect(status().is4xxClientError())
                 .andExpect(jsonPath("$.errors[0]").value("members[0]: arcanine cannot have the ability Levitate in this game"));
     }
+
+    @Test @DisplayName("a member's item: listed publicly, saved, none by default, and refused when it does not exist")
+    void items() throws Exception {
+        mvc.perform(get("/api/v1/items")).andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.name == 'LEFTOVERS')].kind").value("OTHER"))
+                .andExpect(jsonPath("$[?(@.name == 'NONE')]").isEmpty());
+        String token = registerAndLogin();
+        String plain = member(59, 50, legalMoves(59, 1));
+        String holding = plain.replaceFirst("\\{", "{\"item\":\"LEFTOVERS\",");
+        mvc.perform(post("/api/v1/teams").header(AUTH, bearer(token)).contentType(JSON).content(team("Dogs", plain, holding)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.members[0].item").value("NONE"))
+                .andExpect(jsonPath("$.members[1].item").value("LEFTOVERS"));
+        mvc.perform(post("/api/v1/teams").header(AUTH, bearer(token)).contentType(JSON)
+                        .content(team("Cheat", holding.replace("LEFTOVERS", "MASTER_BALL"))))
+                .andExpect(status().isBadRequest());
+    }
 }

@@ -25,7 +25,7 @@ class AbilityTest {
 
     private static BattlePokemon with(Ability ability, PokemonType type, int speed, Move... moves) {
         BattlePokemon p = mon(ability.name().toLowerCase(), type, speed, moves);
-        return new BattlePokemon(p.species(), p.level(), p.stats(), List.of(moves), ability);
+        return new BattlePokemon(p.species(), p.level(), p.stats(), List.of(moves), ability, Item.NONE);
     }
 
     private static BattlePokemon with(Ability ability, Move... moves) { return with(ability, PokemonType.NORMAL, 50, moves); }

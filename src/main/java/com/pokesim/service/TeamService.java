@@ -10,6 +10,7 @@ import com.pokesim.api.error.ConflictException;
 import com.pokesim.api.error.InvalidTeamException;
 import com.pokesim.api.error.NotFoundException;
 import com.pokesim.engine.Ability;
+import com.pokesim.engine.Item;
 import com.pokesim.persistence.MoveEntity;
 import com.pokesim.persistence.MoveRepository;
 import com.pokesim.persistence.SpeciesEntity;
@@ -45,7 +46,7 @@ public class TeamService {
     }
 
     /** A member that has passed every legality check. */
-    private record ResolvedMember(SpeciesEntity species, int level, Ability ability, List<Integer> moveIds) { }
+    private record ResolvedMember(SpeciesEntity species, int level, Ability ability, Item item, List<Integer> moveIds) { }
 
     @Transactional
     public TeamResponse create(UUID ownerId, TeamRequest request) {
@@ -119,7 +120,7 @@ public class TeamService {
                     errors.add(where + ": " + s.getName() + " cannot learn move " + moveId + " in this game");
                 }
             }
-            resolved.add(new ResolvedMember(s, member.level(), member.ability(), member.moveIds()));
+            resolved.add(new ResolvedMember(s, member.level(), member.ability(), member.item(), member.moveIds()));
         }
         if (!errors.isEmpty()) throw new InvalidTeamException(errors);
         return resolved;
@@ -128,7 +129,7 @@ public class TeamService {
     private void addMembers(TeamEntity team, List<ResolvedMember> resolved) {
         for (int i = 0; i < resolved.size(); i++) {
             ResolvedMember m = resolved.get(i);
-            team.getMembers().add(new TeamMemberEntity(team, i, m.species(), m.level(), m.ability(), m.moveIds()));
+            team.getMembers().add(new TeamMemberEntity(team, i, m.species(), m.level(), m.ability(), m.item(), m.moveIds()));
         }
     }
 
@@ -152,7 +153,7 @@ public class TeamService {
 
     private TeamResponse toResponse(TeamEntity team, Map<Integer, String> names) {
         List<MemberResponse> members = team.getMembers().stream()
-                .map(m -> new MemberResponse(m.getSpecies().getDexNumber(), m.getSpecies().getName(), m.getLevel(), m.getAbility(),
+                .map(m -> new MemberResponse(m.getSpecies().getDexNumber(), m.getSpecies().getName(), m.getLevel(), m.getAbility(), m.getItem(),
                         m.getMoveIds().stream().map(id -> new MoveRef(id, names.get(id))).toList()))
                 .toList();
         return new TeamResponse(team.getId(), team.getName(), members, team.getCreatedAt(), team.getUpdatedAt());

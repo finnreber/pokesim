@@ -27,6 +27,7 @@ public enum Ability implements BattleHooks {
     CLEAR_BODY("Opponents cannot lower its stats.") { @Override public boolean blocksStatDrop(Stat s) { return true; } },
     KEEN_EYE("Opponents cannot lower its accuracy.") { @Override public boolean blocksStatDrop(Stat s) { return s == Stat.ACCURACY; } },
     HYPER_CUTTER("Opponents cannot lower its Attack.") { @Override public boolean blocksStatDrop(Stat s) { return s == Stat.ATTACK; } },
+    STICKY_HOLD("Its item cannot be taken.") { @Override public boolean keepsItem() { return true; } },
     ROCK_HEAD("Takes no recoil damage.") { @Override public boolean blocksRecoil() { return true; } },
     THICK_FAT("Halves the power behind Fire and Ice attacks against it.") {
         @Override public int foeAttackPercent(Move m) { return m.type() == PokemonType.FIRE || m.type() == PokemonType.ICE ? 50 : 100; }
@@ -136,7 +137,7 @@ public enum Ability implements BattleHooks {
 
     // ---------------------------------------------------------------- need mechanics this game does not have
     CHLOROPHYLL, CLOUD_NINE, CUTE_CHARM, DAMP, ILLUMINATE, LIGHTNING_ROD, OBLIVIOUS, PICKUP, RUN_AWAY, SAND_VEIL, STENCH,
-    STICKY_HOLD, STURDY, SWIFT_SWIM;
+    STURDY, SWIFT_SWIM;
 
     private static final Set<String> SOUND_MOVES = Set.of("growl", "roar", "sing", "supersonic", "screech", "snore", "uproar",
             "metal-sound", "grass-whistle", "hyper-voice", "heal-bell", "perish-song");
@@ -150,7 +151,7 @@ public enum Ability implements BattleHooks {
     public String description() { return description; }
 
     /** FLASH_FIRE -> "Flash Fire". */
-    public String label() {
+    @Override public String label() {
         return Arrays.stream(name().split("_")).map(w -> w.charAt(0) + w.substring(1).toLowerCase()).collect(Collectors.joining(" "));
     }
 

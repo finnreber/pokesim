@@ -72,6 +72,7 @@ footer { max-width: 72rem; margin: 0 auto; width: 100%; padding: 1rem; color: va
 .mon::before { content: ''; position: absolute; left: 8%; right: 8%; bottom: 0; height: 22%; border-radius: 50%; background: rgb(27 35 80 / .2); }
 .near .mon::before { bottom: -6%; }
 .mon[data-hit] .sprite { animation: hit .4s; }
+.mon[data-hidden] .sprite { opacity: .25; transition: .4s; }
 .mon[data-fainted] .sprite { translate: 0 40%; opacity: 0; transition: .6s; }
 @keyframes enter { from { transform: scale(.6); opacity: 0; } }
 @keyframes hit { 25%, 75% { opacity: .15; } 50% { transform: translateX(10px); } }
@@ -81,6 +82,7 @@ footer { max-width: 72rem; margin: 0 auto; width: 100%; padding: 1rem; color: va
 .plate-owner span:first-child { overflow: hidden; text-overflow: ellipsis; }
 .plate-owner span + span { flex: none; font-weight: 600; }
 .plate-name { display: flex; justify-content: space-between; gap: .5rem; }
+.plate-item { font-size: .8rem; color: var(--soft); }
 .plate-name strong { font-stretch: 112%; }
 .plate-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem; font-size: .85rem; margin-top: .35rem; }
 .status { font-weight: 700; color: var(--bad); }

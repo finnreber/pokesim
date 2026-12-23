@@ -96,10 +96,23 @@ earlier ones do not have. PokeAPI has no history for secondary effects, so the G
 `BattleHooks` lists the points where something a Pokemon has can change a battle: entering, being touched, taking damage,
 the end of a turn and so on. Each `Ability` overrides only the hooks it needs, and `BattleEngine` calls every hook without
 knowing which ability it is talking to. Effects go back through `HookContext`, so they obey the same rules and produce the
-same log as moves do. Held items can implement the same interface.
+same log as moves do.
 
 A species' Gen 3 abilities are in `pokemon_species.abilities`. Abilities that need a mechanic this game lacks (weather,
 infatuation, one-hit KOs) exist but do nothing, and say so in the UI.
+
+## Held items
+
+`Item` implements the same `BattleHooks` as `Ability`, so the engine runs both through one list. A used, stolen or
+knocked-off item becomes `NONE` for the rest of the battle. `team_members.item` stores the choice; an opponent's item is
+never sent to the browser or to the language model until the battle log reveals it.
+
+## Two-turn moves and limited choices
+
+`MoveEffects.charge` says how a move spends its first turn, and `Charge` knows which moves still reach a Pokemon in the
+air, underground or underwater. A Pokemon remembers three things: the move it is committed to, whether it is resting after
+one (Hyper Beam), and the move Choice Band locked. `BattlePokemon.usableMoves()` turns those and PP into the legal choices,
+and validation, the AI, the simulator and the web app all use that one answer. All of it is saved with the battle.
 
 ## Web app
 
@@ -109,6 +122,6 @@ animation the server's state replaces it. Battles between humans are polled ever
 
 ## Current simplifications (documented, deliberate)
 
-No held items, natures/IV/EV customization, weather, trapping, or multi-turn moves yet. Level fixed per team;
+No natures/IV/EV customization, weather, trapping moves, or multi-hit moves (they hit once) yet. Level fixed per team;
 IV 31 / EV 0 / neutral nature. Sleep lasts 1-4 lost turns, then the Pokemon wakes and acts the same turn.
 Moves that need a missing mechanic are not seeded; `tools/seed_report.txt` lists them with the reason.

@@ -1,5 +1,6 @@
 export type Side = 'P1' | 'P2'
 export type Ability = { name: string; description: string }
+export type Item = Ability & { kind: 'BERRY' | 'TYPE_BOOST' | 'OTHER' }
 export type Species = { dexNumber: number; name: string; types: string[]; abilities: Ability[] }
 export type BaseStats = { hp: number; attack: number; defense: number; spAttack: number; spDefense: number; speed: number }
 export type SpeciesDetail = Species & { baseStats: BaseStats }
@@ -9,17 +10,19 @@ export type Move = {
 }
 export type Team = {
   id: string; name: string
-  members: { dexNumber: number; species: string; level: number; ability: string; moves: { id: number; name: string }[] }[]
+  members: { dexNumber: number; species: string; level: number; ability: string; item: string; moves: { id: number; name: string }[] }[]
 }
 export type Pokemon = {
   dexNumber: number; species: string; types: string[]; level: number; currentHp: number; maxHp: number
   status: string; fainted: boolean; stages: Record<string, number>; confused: boolean; ability: Ability
+  item: Item | null; hidden: boolean
   moves: { name: string; type: string; power: number; pp: number; maxPp: number; description: string }[] | null
 }
 export type SideView = { username: string; activeIndex: number; team: Pokemon[] }
 export type Battle = {
   id: string; phase: 'WAITING_FOR_OPPONENT' | 'AWAITING_ACTIONS' | 'AWAITING_REPLACEMENT' | 'FINISHED'
   turn: number; youAre: Side; awaitingYourAction: boolean; winner: 'YOU' | 'OPPONENT' | 'DRAW' | null
+  usableMoves: number[]; moveLock: 'CHARGING' | 'RECHARGING' | 'CHOICE' | null
   trapped: boolean; you: SideView; opponent: SideView | null; ai: { comment: string | null; source: 'LLM' | 'RULES' | null } | null
 }
 export type BattleEvent = { turn: number; type: string; side: Side | null; message: string; amount: number }

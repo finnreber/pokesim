@@ -79,9 +79,7 @@ public class SimulationService {
         }
         if (!bench.isEmpty() && !BattleEngine.isTrapped(battle, side) && random.nextInt(10) == 0) return new Action.Switch(bench.get(random.nextInt(bench.size())));
 
-        BattlePokemon active = bs.active();
-        List<Integer> usable = new ArrayList<>();
-        for (int i = 0; i < active.moves().size(); i++) if (active.moves().get(i).pp() > 0) usable.add(i);
+        List<Integer> usable = bs.active().usableMoves();
         return new Action.UseMove(usable.isEmpty() ? 0 : usable.get(random.nextInt(usable.size())));   // 0 = Struggle
     }
 

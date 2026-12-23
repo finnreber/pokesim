@@ -30,8 +30,13 @@ public final class DamageCalculator {
             defStage = Math.min(0, defStage);
         }
         int atk = (physical ? attacker.stats().attack() : attacker.stats().spAttack()) * rules.statStagePercent(atkStage) / 100;
-        atk = atk * attacker.ability().attackPercent(attacker, category) / 100 * defender.ability().foeAttackPercent(move) / 100;
-        int power = move.power() * attacker.ability().powerPercent(attacker, move) / 100;
+        int power = move.power();
+        for (BattleHooks h : attacker.hooks()) {
+            atk = atk * h.attackPercent(attacker, category) / 100;
+            power = power * h.powerPercent(attacker, move) / 100;
+        }
+        for (BattleHooks h : defender.hooks()) atk = atk * h.foeAttackPercent(move) / 100;
+        if (defender.isHidden() && defender.charge().doubledBy(move)) power *= 2;
         int def = Math.max(1, (physical ? defender.stats().defense() : defender.stats().spDefense()) * rules.statStagePercent(defStage) / 100);
 
         int damage = (2 * attacker.level() / 5 + 2) * power * atk / def / 50;

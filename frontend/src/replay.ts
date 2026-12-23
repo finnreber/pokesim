@@ -12,8 +12,8 @@ export const STATS: Record<string, string> = {
 export function applyEvent(field: Field, e: BattleEvent): Field {
   if (!e.side) return field
   const side = field[e.side]
-  if (e.type === 'SWITCH') {   // stat changes and confusion do not survive leaving the battle
-    const team = side.team.map((p) => ({ ...p, stages: {}, confused: false }))
+  if (e.type === 'SWITCH') {   // stat changes, confusion and hiding do not survive leaving the battle
+    const team = side.team.map((p) => ({ ...p, stages: {}, confused: false, hidden: false }))
     return { ...field, [e.side]: { active: e.amount, team } }
   }
 
@@ -26,11 +26,13 @@ export function applyEvent(field: Field, e: BattleEvent): Field {
         const stat = Object.keys(STATS).find((s) => STATS[s] === label)
         return stat ? { stages: { ...p.stages, [stat]: (p.stages[stat] ?? 0) + e.amount } } : {}
       }
+      case 'CHARGING': return { hidden: e.amount === 1 }
+      case 'MOVE_USED': case 'CANT_MOVE': return { hidden: false }
       case 'CONFUSED': return { confused: true }
       case 'CONFUSION_ENDED': return { confused: false }
       case 'STATUS_INFLICTED': return { status: /afflicted: (\w+)/.exec(e.message)?.[1] ?? p.status }
       case 'WOKE_UP': case 'THAWED': case 'STATUS_CURED': return { status: 'NONE' }
-      case 'FAINTED': return { currentHp: 0, fainted: true }
+      case 'FAINTED': return { currentHp: 0, fainted: true, hidden: false }
       default: return {}
     }
   }

@@ -8,11 +8,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pokesim.config.LlmProperties;
 import com.pokesim.engine.Ability;
+import com.pokesim.engine.Action;
 import com.pokesim.engine.ActionKind;
 import com.pokesim.engine.Battle;
+import com.pokesim.engine.BattleEngine;
 import com.pokesim.engine.BattlePokemon;
 import com.pokesim.engine.BattleSide;
+import com.pokesim.engine.Charge;
 import com.pokesim.engine.Gen3Rules;
+import com.pokesim.engine.Item;
+import com.pokesim.engine.JavaRandomSource;
 import com.pokesim.engine.Move;
 import com.pokesim.engine.MoveEffects;
 import com.pokesim.engine.PokemonType;
@@ -77,7 +82,7 @@ class AiOpponentTest {
     }
 
     private static BattlePokemon pokemon(int dex, String name, PokemonType type, Move... moves) {
-        return BattlePokemon.create(new Species(dex, name, List.of(type), new StatBlock(50, 50, 50, 50, 50, 50)), 50, List.of(moves), Ability.NONE, RULES);
+        return BattlePokemon.create(new Species(dex, name, List.of(type), new StatBlock(50, 50, 50, 50, 50, 50)), 50, List.of(moves), Ability.NONE, Item.NONE, RULES);
     }
 
     private static Battle battle(BattlePokemon player, BattlePokemon... aiTeam) {
@@ -192,13 +197,35 @@ class AiOpponentTest {
     @Test @DisplayName("rules: respects abilities: no Water Gun into Water Absorb, no switching out of Arena Trap")
     void ruleAbilities() {
         Species species = new Species(131, "lapras", List.of(PokemonType.FIRE), new StatBlock(50, 50, 50, 50, 50, 50));
-        BattlePokemon absorber = BattlePokemon.create(species, 50, List.of(SECRET), Ability.WATER_ABSORB, RULES);
+        BattlePokemon absorber = BattlePokemon.create(species, 50, List.of(SECRET), Ability.WATER_ABSORB, Item.NONE, RULES);
         assertEquals(new PendingAction(ActionKind.MOVE, 0), ai("").choose(battle(absorber, squirtle()), Side.P2).action());
 
-        BattlePokemon trapper = BattlePokemon.create(species, 50, List.of(SECRET), Ability.ARENA_TRAP, RULES);
+        BattlePokemon trapper = BattlePokemon.create(species, 50, List.of(SECRET), Ability.ARENA_TRAP, Item.NONE, RULES);
         content = "{\"choice\":3,\"comment\":\"\"}";   // switching would be option 3, but it is not offered
         assertEquals("RULES", ai("m").choose(battle(trapper, squirtle(), pikachu()), Side.P2).source());
         assertFalse(lastBody.contains("Switch to"));
         assertTrue(lastBody.contains("ability Arena Trap"));
+    }
+
+    @Test @DisplayName("mid-Fly there is nothing to choose, so no LLM call; the foe cannot be hit by Tackle, and only its own item is revealed")
+    void twoTurnMovesAndItems() {
+        Move fly = new Move("fly", PokemonType.FLYING, 70, 100, 15, 0, StatusCondition.NONE, 0, 0,
+                new MoveEffects(null, false, 0, 0, 0, 0, 0, 0, true, Charge.IN_THE_AIR, false, false, false));
+        Species species = new Species(18, "pidgeot", List.of(PokemonType.FLYING), new StatBlock(50, 50, 50, 50, 50, 50));
+        BattlePokemon flyer = BattlePokemon.create(species, 50, List.of(TACKLE, fly), Ability.NONE, Item.SHARP_BEAK, RULES);
+        BattlePokemon mine = BattlePokemon.create(species, 50, List.of(TACKLE, THUNDERBOLT), Ability.NONE, Item.LEFTOVERS, RULES);
+        Battle battle = new Battle(new BattleSide(Side.P1, List.of(flyer)), new BattleSide(Side.P2, List.of(mine, squirtle())));
+        new BattleEngine(RULES, new JavaRandomSource(1)).resolveTurn(battle, new Action.UseMove(1), new Action.UseMove(0));
+
+        content = "{\"choice\":1,\"comment\":\"\"}";
+        ai("m").choose(battle, Side.P2);
+        assertTrue(lastBody.contains("holding Leftovers") && lastBody.contains("out of reach"), lastBody);
+        assertFalse(lastBody.contains("Sharp Beak"));
+
+        int before = calls.get();
+        AiOpponent.Decision forced = ai("m").choose(battle, Side.P1);
+        assertEquals(new PendingAction(ActionKind.MOVE, 1), forced.action());
+        assertNull(forced.source());
+        assertEquals(before, calls.get());
     }
 }

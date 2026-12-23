@@ -4,7 +4,7 @@ import { applyEvent, type Field, pretty, readable, statusName } from './replay'
 
 const mon = (species: string): Pokemon => ({
   dexNumber: 1, species, types: ['NORMAL'], level: 50, currentHp: 100, maxHp: 100, status: 'NONE', fainted: false, stages: {}, confused: false,
-  ability: { name: 'NONE', description: '' }, moves: null,
+  ability: { name: 'NONE', description: '' }, item: null, hidden: false, moves: null,
 })
 const field = (): Field => ({ P1: { active: 0, team: [mon('pikachu'), mon('mr-mime')] }, P2: { active: 0, team: [mon('muk')] } })
 const ev = (type: string, side: Side | null, message = '', amount = 0): BattleEvent => ({ turn: 1, type, side, message, amount })
@@ -37,6 +37,14 @@ it('replays stat changes, confusion and healing, and clears them on a switch', (
   expect(applyEvent(end, ev('SWITCH', 'P1', '', 1)).P1.team[0]).toMatchObject({ currentHp: 60, stages: {}, confused: false })
 })
 
+it('hides a Pokemon in the air until it attacks, is stopped, or leaves', () => {
+  const up = applyEvent(field(), ev('CHARGING', 'P1', '', 1))
+  expect(up.P1.team[0].hidden).toBe(true)
+  for (const e of [ev('MOVE_USED', 'P1'), ev('CANT_MOVE', 'P1'), ev('SWITCH', 'P1', '', 1)]) expect(applyEvent(up, e).P1.team[0].hidden).toBe(false)
+  expect(applyEvent(up, ev('MOVE_USED', 'P2')).P1.team[0].hidden).toBe(true)
+  expect(applyEvent(field(), ev('CHARGING', 'P1')).P1.team[0].hidden).toBe(false)   // Solar Beam stays in place
+})
+
 describe('readable', () => {
   const read = (message: string, you: Side | null = 'P1') => readable(ev('X', 'P1', message), field(), you)
   it('speaks to the player', () => {
@@ -50,6 +58,10 @@ describe('readable', () => {
   })
   it('names abilities', () => {
     expect(read("P2's muk's Sticky Hold!")).toBe("The opponent's Muk's Sticky Hold!")
+  })
+  it('names items', () => {
+    expect(read("P2's muk's Oran Berry!")).toBe("The opponent's Muk's Oran Berry!")
+    expect(read("P1's pikachu took muk's Sitrus Berry!")).toBe("Your Pikachu took Muk's Sitrus Berry!")
   })
   it('names the sides when watching', () => {
     expect(read("P2's muk is fast asleep.", null)).toBe("Blue's Muk is fast asleep.")
