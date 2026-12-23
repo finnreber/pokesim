@@ -25,6 +25,8 @@ export function App() {
   }, [])
 
   const [page = '', id] = route
+  const scene = !page || page === 'watch' || (page === 'battle' && !!id && !!session)   // the pages with a battle on them are dark
+  useEffect(() => { document.documentElement.classList.toggle('night', scene) }, [scene])
   const needsLogin = (what: string, view: ReactNode) => (session ? view : <Auth reason={`Log in to ${what}.`} />)
   const view = () => {
     switch (page) {

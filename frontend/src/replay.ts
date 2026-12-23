@@ -90,4 +90,4 @@ export function readable(e: BattleEvent, field: Field, you: Side | null): string
 }
 
 export const delay = (e: BattleEvent) =>
-  ({ TURN_START: 0, DAMAGE: 900, CONFUSION_DAMAGE: 900, SUBSTITUTE_HIT: 900, FAINTED: 1000, SWITCH: 900, BATTLE_END: 0 })[e.type] ?? 650
+  ({ TURN_START: 0, MOVE_USED: 850, DAMAGE: 900, CONFUSION_DAMAGE: 900, SUBSTITUTE_HIT: 900, FAINTED: 1000, SWITCH: 900, BATTLE_END: 0 })[e.type] ?? 650

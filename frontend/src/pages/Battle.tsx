@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, ApiError, type Battle, type BattleEvent, eventsSince, watchBattle } from '../api'
 import { type Field, fieldOf, pretty, readable, sentence } from '../replay'
-import { Log, Stage, useStage } from '../Stage'
+import { playEffect, setTension, startMusic } from '../sound'
+import { Log, SoundControls, Stage, useStage } from '../Stage'
 import { ErrorText, Sprite, typeColor } from '../ui'
 
 const LOCKS = {
@@ -16,6 +17,8 @@ export function BattlePage({ id }: { id: string }) {
   const [battle, setBattle] = useState<Battle | null>(null)
   const [error, setError] = useState('')
   const [sending, setSending] = useState(false)
+  const [versus, setVersus] = useState(false)
+  const [ending, setEnding] = useState<Battle['winner']>(null)
   const stage = useStage(battle?.youAre ?? null)
   const seen = useRef(0)
   const missed = useRef(false) // something changed while busy
@@ -30,6 +33,10 @@ export function BattlePage({ id }: { id: string }) {
     if (events.length && stage.field) { if (!(await stage.play(stage.field, events))) return }
     if (next.opponent) stage.show(fieldOf(next))
     setBattle(next)
+    if (next.phase === 'FINISHED' && events.length) {
+      setEnding(next.winner)
+      playEffect(next.winner === 'YOU' ? 'win' : 'lose')
+    }
     if (next.ai?.comment && events.length) stage.setLog((l) => [...l, { turn: next.turn, text: `AI: “${next.ai!.comment}”` }])
   }
 
@@ -42,11 +49,22 @@ export function BattlePage({ id }: { id: string }) {
       stage.setLog(events.filter((e) => e.type !== 'TURN_START').map((e) => ({ turn: e.turn, text: readable(e, now, b.youAre) })))
     }
     setBattle(b)
+    if (b.opponent && b.turn === 0 && b.phase === 'AWAITING_ACTIONS') {
+      setVersus(true)
+      playEffect('versus')
+      setTimeout(() => setVersus(false), 2000)
+    }
   }
   useEffect(() => { load().catch((e: Error) => setError(e.message)) }, [id])
 
   // Against a human, listen for changes, on your own turn too: they may give up. The AI answers within the request.
   const live = !!battle && !battle.ai && battle.phase !== 'FINISHED'
+  const fighting = !!battle?.opponent && battle.phase !== 'FINISHED'
+  useEffect(() => (fighting ? startMusic() : undefined), [fighting])
+  const mon = battle?.you.team[battle.you.activeIndex]
+  const inDanger = !!mon && mon.currentHp > 0 && mon.currentHp * 4 <= mon.maxHp
+  useEffect(() => { setTension(inDanger); return () => setTension(false) }, [inDanger])
+
   const free = () => {
     busy.current = false
     if (missed.current) { missed.current = false; setTimeout(() => latestPoll.current()) }
@@ -83,6 +101,7 @@ export function BattlePage({ id }: { id: string }) {
     } finally { free(); setSending(false) }
   }
   const act = (type: 'MOVE' | 'SWITCH', index: number) => send(async () => {
+    playEffect('select')
     const result = await api<ActionResult>(`/battles/${id}/actions`, 'POST', { type, index })
     await advance(result.battle, result.events)
   })
@@ -121,8 +140,9 @@ export function BattlePage({ id }: { id: string }) {
     <div className="arena">
       <div>
         <h1 className="visually-hidden">Battle against {foeName}</h1>
-        <Stage field={stage.field} near={battle.youAre} nearName={battle.you.username} farName={foeName} current={stage.current} message={message}
+        <Stage field={stage.field} near={battle.youAre} nearName={battle.you.username} farName={foeName} current={stage.current} message={message} versus={versus} ending={ending}
           weatherTurns={stage.playing ? undefined : battle.weatherTurns} note={!stage.playing && !sending ? battle.ai?.comment : null} />
+        <SoundControls />
         <ErrorText>{error}</ErrorText>
         {stage.playing && <button className="quiet" onClick={stage.skip}>Skip animation</button>}
         {over && !stage.playing ? <a className="button" href="#/battle">Battle again</a> : !over && (

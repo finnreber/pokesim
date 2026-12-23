@@ -36,7 +36,7 @@ export function Watch({ loggedIn }: { loggedIn: boolean }) {
       {stage.field && (
         <div className="arena">
           <div>
-            <Stage field={stage.field} near="P1" nearName="Red" farName="Blue" current={stage.current}
+            <Stage field={stage.field} near="P1" nearName="Red" farName="Blue" current={stage.current} silent
               message={done ? `${result} It took ${sim.turns} turns.` : (stage.log.at(-1)?.text ?? 'Ready?')} />
             <form className="controls" onSubmit={(e) => { e.preventDefault(); start(size, seed.trim()) }}>
               <label>Team size
