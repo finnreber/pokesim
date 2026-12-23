@@ -1,5 +1,5 @@
 import { type CSSProperties, useEffect, useState } from 'react'
-import { all, type Species } from './api'
+import { all, type Move, type Species } from './api'
 import { pretty } from './replay'
 
 export const TYPES = ['NORMAL', 'FIRE', 'WATER', 'GRASS', 'ELECTRIC', 'ICE', 'FIGHTING', 'POISON', 'GROUND', 'FLYING',
@@ -63,3 +63,6 @@ export function useLoad<T>(load: () => Promise<T>, key: unknown = null) {
 
 let species: Promise<Species[]> | undefined
 export const allSpecies = () => (species ??= all<Species>('/species').catch((e) => { species = undefined; throw e }))
+
+let moves: Promise<Move[]> | undefined
+export const allMoves = () => (moves ??= all<Move>('/moves').catch((e) => { moves = undefined; throw e }))

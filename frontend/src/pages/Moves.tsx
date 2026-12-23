@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { all, type Move } from '../api'
+import type { Move } from '../api'
 import { pretty, sentence } from '../replay'
-import { ErrorText, TypeFilter, TypeTag, useLoad } from '../ui'
+import { allMoves, ErrorText, TypeFilter, TypeTag, useLoad } from '../ui'
 
 export function MoveTable({ moves }: { moves: Move[] }) {
   return (
@@ -23,7 +23,7 @@ export function MoveTable({ moves }: { moves: Move[] }) {
 }
 
 export function Moves() {
-  const { data, error } = useLoad(() => all<Move>('/moves'))
+  const { data, error } = useLoad(allMoves)
   const [name, setName] = useState('')
   const [type, setType] = useState('')
   const shown = data?.filter((m) => (!type || m.type === type) && pretty(m.name).toLowerCase().includes(name.trim().toLowerCase()))

@@ -150,6 +150,11 @@ unpacks the jar and saves the loaded classes from a rehearsal start (class data 
 event log one event at a time, which drives the animations for live battles and the public simulation alike. After each
 animation the server's state replaces it.
 
+`Stage.tsx` turns each event into pictures and sound as it is shown. `effects.ts` draws attacks on a canvas, one look per
+type, in chunky pixels to match the sprites, and only runs while something is moving. `sound.ts` holds an original battle
+theme, written as notes, and plays it and all effects with Web Audio, so there are no audio files. Browsers allow sound only
+after a click. With "reduce motion" set in the system, the drawing and the movement are left out.
+
 ## Current simplifications (documented, deliberate)
 
 No natures or IV/EV customization, entry hazards, screens (Reflect, Light Screen) or forced switching yet. Level fixed per team;
