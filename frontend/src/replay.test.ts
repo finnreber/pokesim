@@ -3,7 +3,8 @@ import type { BattleEvent, Pokemon, Side } from './api'
 import { applyEvent, type Field, pretty, readable, statusName } from './replay'
 
 const mon = (species: string): Pokemon => ({
-  dexNumber: 1, species, types: ['NORMAL'], level: 50, currentHp: 100, maxHp: 100, status: 'NONE', fainted: false, stages: {}, confused: false, moves: null,
+  dexNumber: 1, species, types: ['NORMAL'], level: 50, currentHp: 100, maxHp: 100, status: 'NONE', fainted: false, stages: {}, confused: false,
+  ability: { name: 'NONE', description: '' }, moves: null,
 })
 const field = (): Field => ({ P1: { active: 0, team: [mon('pikachu'), mon('mr-mime')] }, P2: { active: 0, team: [mon('muk')] } })
 const ev = (type: string, side: Side | null, message = '', amount = 0): BattleEvent => ({ turn: 1, type, side, message, amount })
@@ -46,6 +47,9 @@ describe('readable', () => {
     expect(read('P2 forfeited. P1 wins the battle!')).toBe('The opponent forfeited. You win the battle!')
     expect(read('P1 forfeited. P2 wins the battle!')).toBe('You forfeited. The opponent wins the battle!')
     expect(read('muk was afflicted: PARALYSIS.')).toBe('Muk was paralyzed!')
+  })
+  it('names abilities', () => {
+    expect(read("P2's muk's Sticky Hold!")).toBe("The opponent's Muk's Sticky Hold!")
   })
   it('names the sides when watching', () => {
     expect(read("P2's muk is fast asleep.", null)).toBe("Blue's Muk is fast asleep.")

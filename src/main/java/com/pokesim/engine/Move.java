@@ -49,6 +49,12 @@ public record Move(String name, PokemonType type, int power, Integer accuracy, i
         return String.join("; ", parts);
     }
 
+    /** False for moves that only help the user. */
+    public boolean targetsFoe() {
+        return isDamaging() || ailment != StatusCondition.NONE || effects.confusionChance() > 0
+                || (!effects.statChanges().isEmpty() && !effects.onUser());
+    }
+
     public boolean isDamaging() { return power > 0; }
 
     public static Move damaging(String name, PokemonType type, int power, Integer accuracy, int pp) {

@@ -4,7 +4,7 @@ import java.util.Set;
 
 /**
  * Generation 3 mechanics (Ruby/Sapphire/FireRed/LeafGreen/Emerald), simplified:
- * level-scaled stats with fixed IV 31 / EV 0 / neutral nature, no abilities or items yet.
+ * level-scaled stats with fixed IV 31 / EV 0 / neutral nature, no items yet.
  * Physical/special is decided by the move's TYPE (the per-move split only arrived in Gen 4).
  */
 public final class Gen3Rules implements Ruleset {
@@ -49,7 +49,7 @@ public final class Gen3Rules implements Ruleset {
 
     @Override
     public boolean canBeAfflicted(BattlePokemon target, StatusCondition status) {
-        if (status == StatusCondition.NONE || target.status() != StatusCondition.NONE) return false;
+        if (status == StatusCondition.NONE || target.status() != StatusCondition.NONE || target.ability().blocks(status)) return false;
         return switch (status) {
             case BURN -> !target.types().contains(PokemonType.FIRE);
             case FREEZE -> !target.types().contains(PokemonType.ICE);

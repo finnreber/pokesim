@@ -32,7 +32,7 @@ export function Teams() {
   )
 }
 
-type Draft = { species: Species; level: number; learnset: Move[]; moveIds: number[] }
+type Draft = { species: Species; level: number; ability: string; learnset: Move[]; moveIds: number[] }
 
 /** A sensible starting set: the strongest move of each type, up to four. */
 const starterMoves = (learnset: Move[]) => {
@@ -43,7 +43,7 @@ const starterMoves = (learnset: Move[]) => {
 
 const newDraft = async (species: Species): Promise<Draft> => {
   const learnset = await api<Move[]>(`/species/${species.dexNumber}/moves`)
-  return { species, level: 50, learnset, moveIds: starterMoves(learnset) }
+  return { species, level: 50, ability: species.abilities[0].name, learnset, moveIds: starterMoves(learnset) }
 }
 
 export function TeamEditor({ id }: { id: string | null }) {
@@ -64,7 +64,7 @@ export function TeamEditor({ id }: { id: string | null }) {
     if (id) attempt(async () => {
       const [team, species] = await Promise.all([api<Team>(`/teams/${id}`), allSpecies()])
       const drafts = await Promise.all(team.members.map(async (m) => ({
-        ...(await newDraft(species.find((s) => s.dexNumber === m.dexNumber)!)), level: m.level, moveIds: m.moves.map((x) => x.id),
+        ...(await newDraft(species.find((s) => s.dexNumber === m.dexNumber)!)), level: m.level, ability: m.ability, moveIds: m.moves.map((x) => x.id),
       })))
       setName(team.name)
       setMembers(drafts)
@@ -89,7 +89,7 @@ export function TeamEditor({ id }: { id: string | null }) {
   const save = (e: FormEvent) => {
     e.preventDefault()
     attempt(async () => {
-      const body = { name: name.trim(), members: members.map((m) => ({ dexNumber: m.species.dexNumber, level: m.level, moveIds: m.moveIds })) }
+      const body = { name: name.trim(), members: members.map((m) => ({ dexNumber: m.species.dexNumber, level: m.level, ability: m.ability, moveIds: m.moveIds })) }
       await api(id ? `/teams/${id}` : '/teams', id ? 'PUT' : 'POST', body)
       location.hash = '#/teams'
     })
@@ -116,6 +116,18 @@ export function TeamEditor({ id }: { id: string | null }) {
               <div><strong>{pretty(m.species.name)}</strong><br />{m.species.types.map((t) => <TypeTag key={t} type={t} />)}</div>
               <label>Level <input type="number" min={1} max={100} required value={m.level || ''} onChange={(e) => change(i, { level: Number(e.target.value) })} /></label>
               <button type="button" className="quiet" onClick={() => setMembers(members.filter((_, j) => j !== i))}>Remove</button>
+            </div>
+            <div className="ability">
+              {m.species.abilities.length > 1
+                ? (
+                  <label>Ability
+                    <select value={m.ability} onChange={(e) => change(i, { ability: e.target.value })}>
+                      {m.species.abilities.map((a) => <option key={a.name} value={a.name}>{pretty(a.name)}</option>)}
+                    </select>
+                  </label>
+                )
+                : <strong>{pretty(m.ability)}</strong>}
+              <span>{m.species.abilities.find((a) => a.name === m.ability)?.description}</span>
             </div>
             <fieldset>
               <legend>Moves ({m.moveIds.length} of 4)</legend>

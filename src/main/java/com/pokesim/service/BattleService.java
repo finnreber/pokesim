@@ -111,10 +111,14 @@ public class BattleService {
         int level = team.getMembers().stream().mapToInt(TeamMemberEntity::getLevel).max().orElseThrow();
         Battle battle = new Battle(buildSide(Side.P1, team),
                 randomTeams.side(Side.P2, team.getMembers().size(), level, new Random(SEEDS.nextLong())));
+        long seed = SEEDS.nextLong();
+        List<BattleEvent> opening = new BattleEngine(rules, rngForTurn(seed, 0)).begin(battle);
         BattleState state = new BattleState(BattleSnapshots.capture(battle), null, null);
-        BattleEntity entity = new BattleEntity(userId, SEEDS.nextLong(), state);
+        BattleEntity entity = new BattleEntity(userId, seed, state);
         entity.start(AiOpponent.USER_ID, state);
-        return view(battles.save(entity), userId);
+        battles.save(entity);
+        log(entity, battle, opening);
+        return view(entity, userId);
     }
 
     @Transactional(readOnly = true)
@@ -133,9 +137,11 @@ public class BattleService {
         TeamEntity team = ownedTeam(userId, teamId);
 
         Battle battle = new Battle(BattleSnapshots.restoreSide(Side.P1, b.getState().battle().p1()), buildSide(Side.P2, team));
+        List<BattleEvent> opening = new BattleEngine(rules, rngForTurn(b.getSeed(), 0)).begin(battle);
         b.start(userId, new BattleState(BattleSnapshots.capture(battle), null, null));
         // Flush now: if two people try to join at once, the loser fails here with an optimistic-lock conflict (409).
         battles.saveAndFlush(b);
+        log(b, battle, opening);
         return view(b, userId);
     }
 
@@ -261,7 +267,7 @@ public class BattleService {
         BattlePhase phase = BattlePhase.from(battle.status());
         UUID winnerId = battle.status() == BattleStatus.FINISHED && battle.winner() != null ? playerId(b, battle.winner()) : null;
         b.apply(next, phase, winnerId);
-        events.saveAll(produced.stream().map(e -> new BattleEventEntity(b.getId(), battle.turn(), e)).toList());
+        log(b, battle, produced);
         battles.saveAndFlush(b);   // flush inside the transaction so a version conflict is thrown here, where we retry
 
         BattleView view = view(b, userId);
@@ -279,7 +285,7 @@ public class BattleService {
         Battle battle = BattleSnapshots.restore(b.getState().battle());
         List<BattleEvent> produced = new BattleEngine(rules, rngForTurn(b.getSeed(), battle.turn() + 1)).forfeit(battle, side);
         b.apply(new BattleState(BattleSnapshots.capture(battle), null, null), BattlePhase.FINISHED, playerId(b, battle.winner()));
-        events.saveAll(produced.stream().map(e -> new BattleEventEntity(b.getId(), battle.turn(), e)).toList());
+        log(b, battle, produced);
         battles.saveAndFlush(b);
         return view(b, userId);
     }
@@ -292,6 +298,10 @@ public class BattleService {
      */
     private static RandomSource rngForTurn(long seed, int turn) {
         return new JavaRandomSource(seed ^ (turn * 0x9E3779B97F4A7C15L));
+    }
+
+    private void log(BattleEntity b, Battle battle, List<BattleEvent> produced) {
+        events.saveAll(produced.stream().map(e -> new BattleEventEntity(b.getId(), battle.turn(), e)).toList());
     }
 
     private NotFoundException notFound(UUID battleId) {
@@ -326,7 +336,8 @@ public class BattleService {
         List<BattlePokemon> party = new ArrayList<>();
         for (TeamMemberEntity member : team.getMembers()) {
             List<Move> memberMoves = member.getMoveIds().stream().map(mid -> byId.get(mid).toEngine()).toList();
-            party.add(BattlePokemon.create(EngineMapper.species(member.getSpecies()), member.getLevel(), memberMoves, rules));
+            party.add(BattlePokemon.create(EngineMapper.species(member.getSpecies()), member.getLevel(), memberMoves,
+                    member.getAbility(), rules));
         }
         return new BattleSide(id, party);
     }
@@ -363,6 +374,7 @@ public class BattleService {
             winner = b.getWinnerId() == null ? "DRAW" : b.getWinnerId().equals(viewerId) ? "YOU" : "OPPONENT";
         }
         return new BattleView(b.getId(), b.getPhase().name(), snapshot.turn(), me.name(), awaitingAction(b, me), winner,
+                theirs != null && BattleEngine.isTrapped(BattleSnapshots.restore(snapshot), me),
                 sideView(names.get(viewerId), mine, true),
                 theirs == null ? null : sideView(names.get(opponentId), theirs, false),
                 isVsAi(b) ? new AiNote(b.getAiComment(), b.getAiSource()) : null);

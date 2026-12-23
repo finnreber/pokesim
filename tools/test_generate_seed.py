@@ -10,7 +10,7 @@ from pathlib import Path
 import generate_seed as g
 
 MIGRATIONS = Path(__file__).resolve().parent.parent / "src/main/resources/db/migration"
-NOTHING_SEEDED = {"species": set(), "moves": {}, "learnable": set()}
+NOTHING_SEEDED = {"species": {}, "moves": {}, "learnable": set()}
 FRLG = "firered-leafgreen"
 
 
@@ -22,11 +22,15 @@ def type_slots(*names):
     return [{"slot": i + 1, "type": named(n)} for i, n in enumerate(names)]
 
 
-def pokemon(pid, name, types, moves, past_types=None):
+def ability(name, number, slot=1):
+    return {"slot": slot, "is_hidden": slot == 3, "ability": {"name": name, "url": f"https://pokeapi.co/api/v2/ability/{number}/"}}
+
+
+def pokemon(pid, name, types, moves, past_types=None, abilities=None, past_abilities=()):
     stats = [{"base_stat": 50, "stat": named(s)} for s in
              ("hp", "attack", "defense", "special-attack", "special-defense", "speed")]
     return {"id": pid, "name": name, "types": type_slots(*types), "stats": stats,
-            "past_types": past_types or [],
+            "past_types": past_types or [], "abilities": abilities or [ability("static", 9)], "past_abilities": list(past_abilities),
             "moves": [{"move": named(m), "version_group_details": [
                 {"version_group": named(FRLG), "move_learn_method": named(method)}]} for m, method in moves]}
 
@@ -64,6 +68,29 @@ class SpeciesRewindTest(unittest.TestCase):
         p = pokemon(6, "charizard", ["fire", "flying"], [])
         p["types"].reverse()   # API order must not matter, slot does
         self.assertEqual(["FIRE", "FLYING"], g.resolve_types(p, 3))
+
+
+class AbilityTest(unittest.TestCase):
+    def resolve(self, abilities, past=()):
+        return g.resolve_abilities(pokemon(1, "x", ["normal"], [], abilities=abilities, past_abilities=past), 3)
+
+    @staticmethod
+    def past(generation, *entries):
+        return {"generation": named(generation), "abilities": [{"slot": s, "ability": a and a["ability"]} for s, a in entries]}
+
+    def test_two_slots_without_the_hidden_one(self):
+        self.assertEqual(["INTIMIDATE", "FLASH_FIRE"],
+                         self.resolve([ability("intimidate", 22), ability("flash-fire", 18, 2), ability("stench", 1, 3)]))
+
+    def test_a_slot_that_was_empty_or_different_is_rewound(self):
+        self.assertEqual(["KEEN_EYE"], self.resolve([ability("keen-eye", 51), ability("tangled-feet", 77, 2)],
+                                                    [self.past("generation-iii", (2, None))]))
+        self.assertEqual(["LEVITATE"], self.resolve([ability("cursed-body", 130)],
+                                                    [self.past("generation-vi", (1, ability("levitate", 26)))]))
+
+    def test_contact_is_marked(self):
+        self.assertEqual({"contact": True}, g.build_effects(move(33, "tackle", "normal", 40, 100, 35, "physical", "damage")))
+        self.assertEqual({}, g.build_effects(move(89, "earthquake", "ground", 100, 100, 10, "physical", "damage")))
 
 
 class LearnsetTest(unittest.TestCase):
@@ -137,11 +164,11 @@ class MoveRowTest(unittest.TestCase):
         self.assertEqual({"statChanges": [{"stat": "SP_DEFENSE", "stages": -1}], "statChance": 10},
                          self.effects(94, "psychic", "psychic", 90, 100, 10, "special", "damage-lower",
                                       stats=[("special-defense", -1)], stat_chance=10))
-        self.assertEqual({"statChanges": [{"stat": "ATTACK", "stages": 1}], "statChance": 10, "onUser": True},
+        self.assertEqual({"statChanges": [{"stat": "ATTACK", "stages": 1}], "statChance": 10, "onUser": True, "contact": True},
                          self.effects(232, "metal-claw", "steel", 50, 95, 35, "physical", "damage-raise",
                                       stats=[("attack", 1)], stat_chance=10))
-        self.assertEqual({"flinchChance": 30}, self.effects(44, "bite", "dark", 60, 100, 25, "physical", "damage", flinch=30))
-        self.assertEqual({"critStage": 1}, self.effects(163, "slash", "normal", 70, 100, 20, "physical", "damage", crit=1))
+        self.assertEqual({"flinchChance": 30, "contact": True}, self.effects(44, "bite", "dark", 60, 100, 25, "physical", "damage", flinch=30))
+        self.assertEqual({"critStage": 1, "contact": True}, self.effects(163, "slash", "normal", 70, 100, 20, "physical", "damage", crit=1))
         self.assertEqual({"drainPercent": 50}, self.effects(71, "absorb", "grass", 20, 100, 20, "special", "damage-heal", drain=50))
         self.assertEqual({"confusionChance": 10}, self.effects(93, "confusion", "psychic", 50, 100, 25, "special",
                                                                "damage-ailment", "confusion", 10))
@@ -157,8 +184,8 @@ class MoveRowTest(unittest.TestCase):
     def test_gen3_effects_replace_todays(self):
         crunch = self.effects(242, "crunch", "dark", 80, 100, 15, "physical", "damage-lower", stats=[("defense", -1)], stat_chance=20)
         self.assertEqual([{"stat": "SP_DEFENSE", "stages": -1}], crunch["statChanges"])
-        self.assertEqual({}, self.effects(127, "waterfall", "water", 80, 100, 15, "physical", "damage", flinch=20))
-        self.assertEqual({}, self.effects(229, "rapid-spin", "normal", 20, 100, 40, "physical", "damage-raise",
+        self.assertEqual({"contact": True}, self.effects(127, "waterfall", "water", 80, 100, 15, "physical", "damage", flinch=20))
+        self.assertEqual({"contact": True}, self.effects(229, "rapid-spin", "normal", 20, 100, 40, "physical", "damage-raise",
                                           stats=[("speed", 1)], stat_chance=100))
 
     def test_recoil_divisor_from_drain(self):
@@ -206,7 +233,7 @@ class EndToEndTest(unittest.TestCase):
         self.assertNotIn("solar-beam", [m["name"] for m in moves])
 
         con = sqlite3.connect(":memory:")
-        for migration in ("V1__reference_data.sql", "V6__move_effects.sql"):
+        for migration in ("V1__reference_data.sql", "V6__move_effects.sql", "V8__species_abilities.sql"):
             con.executescript((MIGRATIONS / migration).read_text(encoding="utf-8"))
         con.executescript(self.for_sqlite(g.generate_sql(species, moves, learn, NOTHING_SEEDED, FRLG, "2026-01-01")))
         self.assertEqual(3, con.execute("SELECT COUNT(*) FROM pokemon_species").fetchone()[0])
@@ -220,10 +247,11 @@ class EndToEndTest(unittest.TestCase):
     def test_only_the_difference_is_generated(self):
         species, moves, learn, _ = g.build_dataset(lambda path: self.db[path], 4, FRLG, 3)
         psychic = next(m for m in moves if m["name"] == "psychic")
-        seeded = {"species": {1, 2, 4}, "learnable": {(1, 85, FRLG), (2, 85, FRLG), (2, 94, FRLG), (4, 94, FRLG)},
-                  "moves": {m["id"]: {k: v for k, v in m.items() if k != "effects"} for m in moves if m["name"] != "toxic"}}
+        seeded = {"species": {s["id"]: dict(s) for s in species}, "learnable": {(1, 85, FRLG), (2, 85, FRLG), (2, 94, FRLG), (4, 94, FRLG)},
+                  "moves": {m["id"]: m | {"effects": {}} for m in moves if m["name"] != "toxic"}}
         sql = g.generate_sql(species, moves, learn, seeded, FRLG, "2026-01-01")
         self.assertNotIn("INSERT INTO pokemon_species", sql)
+        self.assertNotIn("UPDATE pokemon_species", sql)
         self.assertEqual(1, sql.count("UPDATE moves"))                 # psychic has effects, thunderbolt has none
         self.assertIn("(92, 'toxic'", sql)
         self.assertIn("(1, 92, 'firered-leafgreen')", sql)
@@ -234,7 +262,7 @@ class EndToEndTest(unittest.TestCase):
             g.generate_sql(species, moves, learn, seeded, FRLG, "2026-01-01")
 
     def test_committed_migrations_load_and_match(self):
-        seeded = g.load_seeded(MIGRATIONS, before=8)
+        seeded = g.load_seeded(MIGRATIONS, before=11)
         self.assertEqual((150, 179), (len(seeded["species"]), len(seeded["moves"])))
 
     def test_quotes_in_names_are_escaped(self):

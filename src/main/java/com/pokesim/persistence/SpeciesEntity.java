@@ -1,5 +1,6 @@
 package com.pokesim.persistence;
 
+import com.pokesim.engine.Ability;
 import com.pokesim.engine.PokemonType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -7,6 +8,9 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.util.List;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 /** Read-only reference data. SMALLINT columns map to Java short so Hibernate's schema validation passes. */
 @Entity
@@ -39,6 +43,10 @@ public class SpeciesEntity {
     @Column(name = "base_speed", nullable = false)
     private short baseSpeed;
 
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(nullable = false)
+    private List<Ability> abilities;
+
     protected SpeciesEntity() { }   // required by JPA
 
     public Integer getId() { return id; }
@@ -47,6 +55,8 @@ public class SpeciesEntity {
     public int getGeneration() { return generation; }
     public PokemonType getPrimaryType() { return primaryType; }
     public PokemonType getSecondaryType() { return secondaryType; }
+    /** In slot order; never empty. */
+    public List<Ability> getAbilities() { return abilities; }
     public int getBaseHp() { return baseHp; }
     public int getBaseAttack() { return baseAttack; }
     public int getBaseDefense() { return baseDefense; }

@@ -51,7 +51,7 @@ public class SimulationService {
         Battle battle = new Battle(p1, p2);
         BattleEngine engine = new BattleEngine(rules, new JavaRandomSource(seed));
 
-        List<EventDto> log = new ArrayList<>();
+        List<EventDto> log = new ArrayList<>(engine.begin(battle).stream().map(e -> EventDto.of(0, e)).toList());
         while (battle.status() != BattleStatus.FINISHED && battle.turn() < MAX_TURNS) {
             List<BattleEvent> produced = new ArrayList<>();
             if (battle.status() == BattleStatus.AWAITING_REPLACEMENT) {
@@ -77,7 +77,7 @@ public class SimulationService {
         for (int i = 0; i < bs.team().size(); i++) {
             if (i != bs.activeIndex() && !bs.team().get(i).isFainted()) bench.add(i);
         }
-        if (!bench.isEmpty() && random.nextInt(10) == 0) return new Action.Switch(bench.get(random.nextInt(bench.size())));
+        if (!bench.isEmpty() && !BattleEngine.isTrapped(battle, side) && random.nextInt(10) == 0) return new Action.Switch(bench.get(random.nextInt(bench.size())));
 
         BattlePokemon active = bs.active();
         List<Integer> usable = new ArrayList<>();

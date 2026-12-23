@@ -162,4 +162,17 @@ class DexApiIntegrationTest extends IntegrationTestBase {
                 .andExpect(jsonPath("$.items[0].description").value("20% chance: lowers the target's Sp. Def"));
         mvc.perform(get("/api/v1/moves?name=pound")).andExpect(jsonPath("$.items[0].description").value(""));
     }
+
+    @Test @DisplayName("species list their Gen 3 abilities, and every one is known to the engine")
+    void speciesAbilities() throws Exception {
+        mvc.perform(get("/api/v1/species/94"))   // Gengar has Cursed Body today, Levitate then
+                .andExpect(jsonPath("$.abilities.length()").value(1))
+                .andExpect(jsonPath("$.abilities[0].name").value("LEVITATE"))
+                .andExpect(jsonPath("$.abilities[0].description").isNotEmpty());
+        mvc.perform(get("/api/v1/species/109")).andExpect(jsonPath("$.abilities.length()").value(1));   // no hidden ability
+        for (int dex = 1; dex <= 151; dex++) {
+            if (dex == 132) continue;   // Ditto is not in this game
+            mvc.perform(get("/api/v1/species/" + dex)).andExpect(status().isOk()).andExpect(jsonPath("$.abilities[0].name").isNotEmpty());
+        }
+    }
 }

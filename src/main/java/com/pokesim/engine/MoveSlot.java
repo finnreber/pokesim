@@ -13,5 +13,6 @@ public final class MoveSlot {
     public Move move() { return move; }
     public int pp() { return pp; }
     void setPp(int pp) { this.pp = pp; }
-    public void usePp() { if (pp > 0) pp--; }
+    public void usePp() { usePp(1); }
+    void usePp(int cost) { pp = Math.max(0, pp - cost); }
 }

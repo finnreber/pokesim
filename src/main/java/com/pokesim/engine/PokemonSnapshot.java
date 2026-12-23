@@ -6,8 +6,12 @@ import java.util.Map;
 /** Everything needed to rebuild one Pokemon exactly, so a saved battle never depends on later data changes. */
 public record PokemonSnapshot(int dexNumber, String name, List<PokemonType> types, StatBlock baseStats, int level,
                               StatBlock stats, List<MoveState> moves, int currentHp, StatusCondition status,
-                              int sleepTurns, int toxicCounter, Map<Stat, Integer> stages, int confusionTurns) {
+                              int sleepTurns, int toxicCounter, Map<Stat, Integer> stages, int confusionTurns,
+                              Ability ownAbility, Ability ability, boolean entered, boolean fired) {
     public PokemonSnapshot {
-        stages = stages == null ? Map.of() : Map.copyOf(stages);   // null in battles saved before stat stages existed
+        // Missing in battles saved before these existed.
+        if (ownAbility == null) ownAbility = Ability.NONE;
+        if (ability == null) ability = ownAbility;
+        stages = stages == null ? Map.of() : Map.copyOf(stages);
     }
 }

@@ -21,20 +21,33 @@ public final class BattlePokemon {
     private int confusionTurns;
     /** Lasts until the end of the turn, so it is never saved. */
     private boolean flinched;
+    private final Ability ownAbility;
+    /** Differs from its own only after Trace, until it leaves battle. */
+    private Ability ability;
+    /** Whether its entry effect was handled since it came in. */
+    private boolean entered;
+    /** Flash Fire was set off. */
+    private boolean fired;
 
     public BattlePokemon(Species species, int level, StatBlock stats, List<Move> moves) {
+        this(species, level, stats, moves, Ability.NONE);
+    }
+
+    public BattlePokemon(Species species, int level, StatBlock stats, List<Move> moves, Ability ability) {
         if (level < 1 || level > 100) throw new IllegalArgumentException("level must be 1-100");
         if (moves.isEmpty() || moves.size() > 4) throw new IllegalArgumentException("1-4 moves required");
         this.species = species;
         this.level = level;
         this.stats = stats;
+        this.ownAbility = ability;
+        this.ability = ability;
         this.moves = moves.stream().map(MoveSlot::new).toList();
         this.currentHp = stats.hp();
     }
 
     /** Normal way to build one: stats are derived from the species by the active ruleset. */
-    public static BattlePokemon create(Species species, int level, List<Move> moves, Ruleset rules) {
-        return new BattlePokemon(species, level, rules.computeStats(species.baseStats(), level), moves);
+    public static BattlePokemon create(Species species, int level, List<Move> moves, Ability ability, Ruleset rules) {
+        return new BattlePokemon(species, level, rules.computeStats(species.baseStats(), level), moves, ability);
     }
 
     public Species species() { return species; }
@@ -54,6 +67,10 @@ public final class BattlePokemon {
     public boolean isConfused() { return confusionTurns > 0; }
     public int confusionTurns() { return confusionTurns; }
     public boolean hasFlinched() { return flinched; }
+    public Ability ability() { return ability; }
+    Ability ownAbility() { return ownAbility; }
+    boolean hasEntered() { return entered; }
+    boolean isFired() { return fired; }
     public boolean hasAnyPp() { return moves.stream().anyMatch(m -> m.pp() > 0); }
 
     /** @return the HP actually removed (never more than the HP left) */
@@ -79,8 +96,12 @@ public final class BattlePokemon {
         return after - before;
     }
 
-    /** Stat changes, confusion and the toxic counter only last while a Pokemon stays in battle. */
+    /** Stat changes, confusion, a copied ability and the toxic counter only last while a Pokemon stays in battle. */
     public void leaveBattle() {
+        ability.onLeave(this);
+        ability = ownAbility;
+        entered = false;
+        fired = false;
         stages.clear();
         confusionTurns = 0;
         flinched = false;
@@ -89,13 +110,16 @@ public final class BattlePokemon {
 
     /** Used only when rebuilding a saved battle (see BattleSnapshots). */
     void restoreState(int currentHp, StatusCondition status, int sleepTurns, int toxicCounter,
-                      Map<Stat, Integer> stages, int confusionTurns) {
+                      Map<Stat, Integer> stages, int confusionTurns, Ability ability, boolean entered, boolean fired) {
         this.currentHp = currentHp;
         this.status = status;
         this.sleepTurns = sleepTurns;
         this.toxicCounter = toxicCounter;
         this.stages.putAll(stages);
         this.confusionTurns = confusionTurns;
+        this.ability = ability;
+        this.entered = entered;
+        this.fired = fired;
     }
 
     public void setStatus(StatusCondition status) {
@@ -105,8 +129,11 @@ public final class BattlePokemon {
     }
 
     public void setConfusionTurns(int turns) { this.confusionTurns = turns; }
+    void setAbility(Ability ability) { this.ability = ability; }
+    void setEntered(boolean entered) { this.entered = entered; }
+    void setFired(boolean fired) { this.fired = fired; }
     public void setFlinched(boolean flinched) { this.flinched = flinched; }
     public void setSleepTurns(int turns) { this.sleepTurns = turns; }
-    public void decrementSleep() { if (sleepTurns > 0) sleepTurns--; }
+    public void decrementSleep(int by) { sleepTurns = Math.max(0, sleepTurns - by); }
     public void incrementToxic() { toxicCounter++; }
 }

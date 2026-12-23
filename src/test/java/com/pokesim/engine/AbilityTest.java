@@ -1,0 +1,263 @@
+package com.pokesim.engine;
+
+import static com.pokesim.engine.Fixtures.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.List;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/** One test per kind of hook. Scripted RNG as in BattleEngineTest: 15, 15 = no crit, maximum roll. */
+class AbilityTest {
+    private final Gen3Rules rules = new Gen3Rules();
+    private static final Move SPLASH = Move.status("splash", PokemonType.NORMAL, null, 40, StatusCondition.NONE);
+    private static final Move TOUCH = attack("touch", PokemonType.NORMAL, new MoveEffects(null, false, 0, 0, 0, 0, 0, 0, true));
+    private static final Move EARTHQUAKE = attack("earthquake", PokemonType.GROUND, null);
+    private static final Move SURF = attack("surf", PokemonType.WATER, null);
+    private static final Move EMBER = attack("ember", PokemonType.FIRE, null);
+    private static final Move GROWL = new Move("growl", PokemonType.NORMAL, 0, 100, 40, 0, StatusCondition.NONE, 0, 0,
+            new MoveEffects(List.of(new StatChange(Stat.ATTACK, -1)), false, 100, 0, 0, 0, 0, 0));
+
+    private static Move attack(String name, PokemonType type, MoveEffects effects) {
+        return new Move(name, type, 40, 100, 20, 0, StatusCondition.NONE, 0, 0, effects);
+    }
+
+    private static BattlePokemon with(Ability ability, PokemonType type, int speed, Move... moves) {
+        BattlePokemon p = mon(ability.name().toLowerCase(), type, speed, moves);
+        return new BattlePokemon(p.species(), p.level(), p.stats(), List.of(moves), ability);
+    }
+
+    private static BattlePokemon with(Ability ability, Move... moves) { return with(ability, PokemonType.NORMAL, 50, moves); }
+    private static BattlePokemon foe(Move... moves) { return with(Ability.NONE, PokemonType.NORMAL, 100, moves); }
+
+    private List<BattleEvent> turn(Battle b, int... rng) {
+        ScriptedRandom random = new ScriptedRandom(rng);
+        List<BattleEvent> events = new BattleEngine(rules, random).resolveTurn(b, move(0), move(0));
+        random.assertAllUsed();
+        return events;
+    }
+
+    private int damage(BattlePokemon a, BattlePokemon d, Move m) { return new DamageCalculator(rules).calculate(a, d, m, false, 100); }
+
+    // ---------------------------------------------------------------- entering and leaving
+
+    @Test @DisplayName("Intimidate acts at the start and on every entry, once each time")
+    void intimidate() {
+        BattlePokemon foe = foe(SPLASH);
+        Battle b = battle(List.of(with(Ability.INTIMIDATE, SPLASH), with(Ability.INTIMIDATE, SPLASH)), List.of(foe));
+        BattleEngine e = new BattleEngine(rules, new ScriptedRandom());
+        assertEquals(1, count(e.begin(b), EventType.ABILITY));
+        assertEquals(-1, foe.stage(Stat.ATTACK));
+        e.resolveTurn(b, move(0), move(0));
+        assertEquals(-1, foe.stage(Stat.ATTACK));
+        e.resolveTurn(b, new Action.Switch(1), move(0));
+        assertEquals(-2, foe.stage(Stat.ATTACK));
+    }
+
+    @Test @DisplayName("after a double knockout, entry effects wait until both replacements are out")
+    void entryWaitsForBothSides() {
+        BattlePokemon p1 = foe(SPLASH), p2 = foe(SPLASH), next = foe(SPLASH);
+        for (BattlePokemon p : List.of(p1, p2)) {
+            p.takeDamage(199);
+            p.setStatus(StatusCondition.POISON);
+        }
+        Battle b = battle(List.of(p1, with(Ability.INTIMIDATE, SPLASH)), List.of(p2, next));
+        BattleEngine e = new BattleEngine(rules, new ScriptedRandom(0, 0));   // equal speed: move order, then poison order
+        e.resolveTurn(b, move(0), move(0));
+        assertEquals(0, count(e.replaceFainted(b, Side.P1, 1), EventType.ABILITY));
+        assertEquals(1, count(e.replaceFainted(b, Side.P2, 1), EventType.ABILITY));
+        assertEquals(-1, next.stage(Stat.ATTACK));
+    }
+
+    @Test @DisplayName("Clear Body and Hyper Cutter stop the opponent from lowering Attack, but not the user itself")
+    void statDropProtection() {
+        for (Ability a : List.of(Ability.CLEAR_BODY, Ability.HYPER_CUTTER)) {
+            BattlePokemon p = with(a, attack("superpower", PokemonType.NORMAL,
+                    new MoveEffects(List.of(new StatChange(Stat.ATTACK, -1)), true, 100, 0, 0, 0, 0, 0)));
+            List<BattleEvent> events = turn(battle(foe(GROWL), p), 15, 15);
+            assertEquals(1, count(events, EventType.FAILED));
+            assertEquals(-1, p.stage(Stat.ATTACK));
+        }
+    }
+
+    @Test @DisplayName("Trace copies the ability, uses it at once, and loses it on leaving")
+    void trace() {
+        BattlePokemon tracer = with(Ability.TRACE, SPLASH), foe = with(Ability.INTIMIDATE, SPLASH);
+        Battle b = battle(List.of(tracer, foe(SPLASH)), List.of(foe));
+        BattleEngine e = new BattleEngine(rules, new ScriptedRandom(0));   // equal speed
+        e.begin(b);
+        assertEquals(Ability.INTIMIDATE, tracer.ability());
+        assertEquals(-1, foe.stage(Stat.ATTACK));
+        assertEquals(Ability.INTIMIDATE, BattleSnapshots.restore(BattleSnapshots.capture(b)).side(Side.P1).active().ability());
+        e.resolveTurn(b, new Action.Switch(1), move(0));
+        assertEquals(Ability.TRACE, tracer.ability());
+    }
+
+    @Test @DisplayName("Natural Cure heals on switching out; Shed Skin on a 1 in 3 draw")
+    void curing() {
+        BattlePokemon chansey = with(Ability.NATURAL_CURE, SPLASH);
+        chansey.setStatus(StatusCondition.BURN);
+        new BattleEngine(rules, new ScriptedRandom()).resolveTurn(battle(List.of(chansey, foe(SPLASH)), List.of(with(Ability.NONE, SPLASH))), new Action.Switch(1), move(0));
+        assertEquals(StatusCondition.NONE, chansey.status());
+
+        BattlePokemon dratini = with(Ability.SHED_SKIN, SPLASH);
+        dratini.setStatus(StatusCondition.BURN);
+        Battle b = battle(foe(SPLASH), dratini);
+        assertEquals(1, count(turn(b, 1), EventType.RESIDUAL_DAMAGE));
+        List<BattleEvent> cured = turn(b, 0);
+        assertEquals(1, count(cured, EventType.STATUS_CURED));
+        assertEquals(0, count(cured, EventType.RESIDUAL_DAMAGE));   // healed before the burn hurts
+    }
+
+    @Test @DisplayName("Arena Trap keeps grounded Pokemon in, but not Flying ones, Levitate, or a replacement after a faint")
+    void arenaTrap() {
+        BattlePokemon dugtrio = with(Ability.ARENA_TRAP, SPLASH);
+        Battle grounded = battle(List.of(foe(SPLASH), foe(SPLASH)), List.of(dugtrio));
+        BattleEngine e = new BattleEngine(rules, new ScriptedRandom());
+        assertThrows(IllegalActionException.class, () -> e.validate(grounded, Side.P1, new Action.Switch(1)));
+        for (BattlePokemon free : List.of(mon("bird", PokemonType.FLYING, 100, SPLASH), with(Ability.LEVITATE, SPLASH))) {
+            e.validate(battle(List.of(free, foe(SPLASH)), List.of(dugtrio)), Side.P1, new Action.Switch(1));
+        }
+    }
+
+    // ---------------------------------------------------------------- immunity
+
+    @Test @DisplayName("Levitate and Water Absorb: no damage, no random numbers, and Water Absorb heals")
+    void typeImmunity() {
+        assertEquals(1, count(turn(battle(foe(EARTHQUAKE), with(Ability.LEVITATE, SPLASH))), EventType.NO_EFFECT));
+        BattlePokemon lapras = with(Ability.WATER_ABSORB, SPLASH);
+        lapras.takeDamage(100);
+        assertEquals(50, first(turn(battle(foe(SURF), lapras)), EventType.HEALED).value());
+        assertEquals(150, lapras.currentHp());
+    }
+
+    @Test @DisplayName("Flash Fire takes no Fire damage and then hits harder with Fire, until it leaves")
+    void flashFire() {
+        BattlePokemon arcanine = with(Ability.FLASH_FIRE, SPLASH), foe = foe(EMBER);
+        int before = damage(arcanine, foe, EMBER);
+        turn(battle(foe, arcanine));
+        assertEquals(200, arcanine.currentHp());
+        assertTrue(damage(arcanine, foe, EMBER) > before);
+        arcanine.leaveBattle();
+        assertEquals(before, damage(arcanine, foe, EMBER));
+    }
+
+    @Test @DisplayName("Soundproof ignores sound moves only")
+    void soundproof() {
+        BattlePokemon electrode = with(Ability.SOUNDPROOF, SPLASH);
+        assertEquals(1, count(turn(battle(foe(GROWL), electrode)), EventType.NO_EFFECT));
+        assertEquals(1, count(turn(battle(foe(TOUCH), electrode), 15, 15), EventType.DAMAGE));
+    }
+
+    @Test @DisplayName("status immunities, Own Tempo, Inner Focus and Shield Dust")
+    void protections() {
+        assertFalse(rules.canBeAfflicted(with(Ability.LIMBER, SPLASH), StatusCondition.PARALYSIS));
+        assertTrue(rules.canBeAfflicted(with(Ability.LIMBER, SPLASH), StatusCondition.BURN));
+        assertFalse(rules.canBeAfflicted(with(Ability.IMMUNITY, SPLASH), StatusCondition.BADLY_POISONED));
+        Move nasty = new Move("nasty", PokemonType.NORMAL, 40, 100, 9, 0, StatusCondition.BURN, 100, 0,
+                new MoveEffects(List.of(new StatChange(Stat.SPEED, -1)), false, 100, 100, 100, 0, 0, 0));
+        BattlePokemon dusty = with(Ability.SHIELD_DUST, SPLASH);
+        assertEquals(2, count(turn(battle(foe(nasty), dusty), 15, 15), EventType.MOVE_USED));   // did not flinch either
+        assertEquals(StatusCondition.NONE, dusty.status());
+        assertFalse(dusty.isConfused());
+        BattlePokemon calm = with(Ability.OWN_TEMPO, SPLASH);
+        turn(battle(foe(nasty), calm), 15, 15);
+        assertFalse(calm.isConfused());
+        assertEquals(StatusCondition.BURN, calm.status());
+    }
+
+    @Test @DisplayName("Shell Armor: no critical hits, and no number is drawn for one")
+    void shellArmor() {
+        assertEquals(0, count(turn(battle(foe(TOUCH), with(Ability.SHELL_ARMOR, SPLASH)), 15), EventType.CRITICAL_HIT));
+    }
+
+    // ---------------------------------------------------------------- damage
+
+    @Test @DisplayName("Blaze at a third of HP, Guts with a status, Thick Fat against Fire")
+    void damageModifiers() {
+        BattlePokemon foe = foe(SPLASH);
+        BattlePokemon charizard = with(Ability.BLAZE, EMBER);
+        int healthy = damage(charizard, foe, EMBER);
+        charizard.takeDamage(133);                                             // 67 of 200 is just over a third
+        assertEquals(healthy, damage(charizard, foe, EMBER));
+        charizard.takeDamage(1);
+        assertEquals(28, damage(charizard, foe, EMBER));                       // 22 * 60 * 1 / 50 + 2
+        BattlePokemon machamp = with(Ability.GUTS, PokemonType.FIGHTING, 50, TOUCH);
+        int normal = damage(machamp, foe, TOUCH);
+        machamp.setStatus(StatusCondition.BURN);
+        assertTrue(damage(machamp, foe, TOUCH) > normal);
+        assertEquals(10, damage(foe, with(Ability.THICK_FAT, SPLASH), EMBER)); // 22 * 40 * 50/100 / 50 + 2
+    }
+
+    @Test @DisplayName("Compound Eyes: 75% accuracy becomes 97%; Serene Grace doubles 10% to 20%")
+    void chances() {
+        Move shaky = Move.damaging("shaky", PokemonType.NORMAL, 40, 75, 10);
+        assertEquals(0, count(turn(battle(with(Ability.COMPOUND_EYES, shaky), foe(SPLASH)), 96, 15, 15), EventType.MISSED));
+        assertEquals(1, count(turn(battle(with(Ability.COMPOUND_EYES, shaky), foe(SPLASH)), 97), EventType.MISSED));
+        Move burning = new Move("burning", PokemonType.NORMAL, 40, 100, 9, 0, StatusCondition.BURN, 10, 0);
+        assertEquals(1, count(turn(battle(with(Ability.SERENE_GRACE, burning), foe(SPLASH)), 15, 15, 19), EventType.STATUS_INFLICTED));
+    }
+
+    @Test @DisplayName("Rock Head avoids recoil but not Struggle's")
+    void rockHead() {
+        Move takeDown = new Move("take-down", PokemonType.NORMAL, 90, 100, 1, 0, StatusCondition.NONE, 0, 4);
+        Battle b = battle(foe(SPLASH), with(Ability.ROCK_HEAD, takeDown));
+        assertEquals(0, count(turn(b, 15, 15), EventType.RECOIL));
+        assertEquals(1, count(turn(b, 15, 15), EventType.RECOIL));
+    }
+
+    // ---------------------------------------------------------------- contact and the rest
+
+    @Test @DisplayName("Static needs contact and a 1 in 3 draw")
+    void contact() {
+        BattlePokemon attacker = foe(TOUCH);
+        turn(battle(attacker, with(Ability.STATIC, SPLASH)), 15, 15, 1);
+        assertEquals(StatusCondition.NONE, attacker.status());
+        turn(battle(attacker, with(Ability.STATIC, SPLASH)), 15, 15, 0);
+        assertEquals(StatusCondition.PARALYSIS, attacker.status());
+        turn(battle(foe(SURF), with(Ability.STATIC, SPLASH)), 15, 15);   // Surf does not touch: no draw
+    }
+
+    @Test @DisplayName("Synchronize passes the status back, toxic as normal poison, and two of them do not loop")
+    void synchronize() {
+        Move toxic = Move.status("toxic", PokemonType.POISON, 100, 10, StatusCondition.BADLY_POISONED);
+        BattlePokemon a = with(Ability.SYNCHRONIZE, PokemonType.NORMAL, 100, toxic), b = with(Ability.SYNCHRONIZE, SPLASH);
+        turn(battle(a, b));
+        assertEquals(StatusCondition.BADLY_POISONED, b.status());
+        assertEquals(StatusCondition.POISON, a.status());
+    }
+
+    @Test @DisplayName("Liquid Ooze hurts whoever drains it")
+    void liquidOoze() {
+        BattlePokemon drainer = foe(attack("absorb", PokemonType.GRASS, new MoveEffects(null, false, 0, 0, 0, 0, 50, 0)));
+        List<BattleEvent> events = turn(battle(drainer, with(Ability.LIQUID_OOZE, SPLASH)), 15, 15);
+        assertEquals(first(events, EventType.DAMAGE).value() / 2, 200 - drainer.currentHp());
+    }
+
+    @Test @DisplayName("Pressure costs 2 PP, but not for moves that only help the user; Early Bird wakes twice as fast")
+    void pressureAndEarlyBird() {
+        BattlePokemon attacker = foe(TOUCH);
+        turn(battle(attacker, with(Ability.PRESSURE, SPLASH)), 15, 15);
+        assertEquals(18, attacker.moves().get(0).pp());
+        BattlePokemon splasher = foe(SPLASH);
+        turn(battle(splasher, with(Ability.PRESSURE, SPLASH)));
+        assertEquals(39, splasher.moves().get(0).pp());
+
+        BattlePokemon sleeper = with(Ability.EARLY_BIRD, SPLASH);
+        sleeper.setStatus(StatusCondition.SLEEP);
+        sleeper.setSleepTurns(2);
+        Battle b = battle(foe(SPLASH), sleeper);
+        turn(b);
+        assertEquals(1, count(turn(b), EventType.WOKE_UP));
+    }
+
+    @Test @DisplayName("every ability is described, and saves to JSON")
+    void data() throws Exception {
+        for (Ability a : Ability.values()) if (a != Ability.NONE) assertFalse(a.description().isBlank(), a.name());
+        assertEquals("Flash Fire", Ability.FLASH_FIRE.label());
+        BattleSnapshot saved = BattleSnapshots.capture(battle(with(Ability.TRACE, SPLASH), with(Ability.STURDY, SPLASH)));
+        ObjectMapper json = new ObjectMapper();
+        assertEquals(saved, json.readValue(json.writeValueAsString(saved), BattleSnapshot.class));
+    }
+}

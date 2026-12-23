@@ -9,8 +9,9 @@ public final class DamageCalculator {
 
     public DamageCalculator(Ruleset rules) { this.rules = rules; }
 
-    /** Product of the multiplier against each of the defender's types (e.g. 4.0, 2.0, 0.25, 0). */
+    /** Product of the multiplier against each of the defender's types (e.g. 4.0, 2.0, 0.25), or 0 if its ability protects it. */
     public double effectiveness(Move move, BattlePokemon defender) {
+        if (defender.ability().immuneTo(move)) return 0;
         double result = 1.0;
         for (PokemonType t : defender.types()) result *= rules.typeEffectiveness(move.type(), t);
         return result;
@@ -29,10 +30,12 @@ public final class DamageCalculator {
             defStage = Math.min(0, defStage);
         }
         int atk = (physical ? attacker.stats().attack() : attacker.stats().spAttack()) * rules.statStagePercent(atkStage) / 100;
+        atk = atk * attacker.ability().attackPercent(attacker, category) / 100 * defender.ability().foeAttackPercent(move) / 100;
+        int power = move.power() * attacker.ability().powerPercent(attacker, move) / 100;
         int def = Math.max(1, (physical ? defender.stats().defense() : defender.stats().spDefense()) * rules.statStagePercent(defStage) / 100);
 
-        int damage = (2 * attacker.level() / 5 + 2) * move.power() * atk / def / 50;
-        if (physical && attacker.status() == StatusCondition.BURN) damage /= 2;
+        int damage = (2 * attacker.level() / 5 + 2) * power * atk / def / 50;
+        if (physical && attacker.status() == StatusCondition.BURN && !attacker.ability().ignoresBurnPenalty()) damage /= 2;
         damage += 2;
         if (crit) damage *= rules.criticalHitMultiplier();
         damage = damage * roll / 100;

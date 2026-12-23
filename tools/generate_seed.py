@@ -30,7 +30,7 @@ TOOLS_DIR = Path(__file__).resolve().parent
 ROOT = TOOLS_DIR.parent
 CACHE_DIR = TOOLS_DIR / ".cache"
 MIGRATIONS = ROOT / "src/main/resources/db/migration"
-DEFAULT_OUT = MIGRATIONS / "V7__seed_move_effects.sql"
+DEFAULT_OUT = MIGRATIONS / "V10__seed_abilities.sql"
 DEFAULT_REPORT = TOOLS_DIR / "seed_report.txt"
 
 GENERATIONS = {"generation-i": 1, "generation-ii": 2, "generation-iii": 3, "generation-iv": 4,
@@ -84,6 +84,18 @@ GEN3_STAT_CHANGES = {"acid": [("DEFENSE", -1)], "crunch": [("SP_DEFENSE", -1)], 
                      "minimize": [("EVASION", 1)], "string-shot": [("SPEED", -1)], "sweet-scent": [("EVASION", -1)],
                      "rapid-spin": []}
 GEN3_NO_FLINCH = {"waterfall"}
+LAST_GEN3_ABILITY = 76   # ability ids are in order of introduction
+# PokeAPI does not say which moves touch the target. These are the damaging ones that do in Gen 3 (which has some oddities:
+# Ancient Power and Overheat do, Covet and Feint Attack do not).
+CONTACT_MOVES = {
+    "pound", "mega-punch", "scratch", "vice-grip", "cut", "bind", "slam", "stomp", "mega-kick", "headbutt", "horn-attack", "tackle",
+    "body-slam", "wrap", "take-down", "double-edge", "strength", "quick-attack", "constrict", "dizzy-punch", "hyper-fang", "slash",
+    "rapid-spin", "extreme-speed", "karate-chop", "jump-kick", "rolling-kick", "submission", "high-jump-kick", "mach-punch",
+    "dynamic-punch", "vital-throw", "cross-chop", "rock-smash", "brick-break", "sky-uppercut", "superpower", "fire-punch",
+    "flame-wheel", "overheat", "ice-punch", "thunder-punch", "spark", "wing-attack", "peck", "drill-peck", "aerial-ace", "vine-whip",
+    "poison-fang", "bite", "thief", "crunch", "knock-off", "waterfall", "clamp", "crabhammer", "ancient-power", "lick", "astonish",
+    "shadow-punch", "steel-wing", "iron-tail", "metal-claw", "meteor-mash", "megahorn", "leech-life", "dragon-claw",
+}
 STAT_NAMES = {"hp": "hp", "attack": "attack", "defense": "defense", "special-attack": "sp_attack",
               "special-defense": "sp_defense", "speed": "speed"}
 
@@ -125,6 +137,18 @@ def resolve_types(pokemon, target_gen):
                   if gen_number(e["generation"]["name"]) >= target_gen]
     raw = min(candidates, key=lambda c: c[0])[1] if candidates else pokemon["types"]
     return [t["type"]["name"].upper() for t in sorted(raw, key=lambda t: t["slot"])]
+
+
+def resolve_abilities(pokemon, target_gen):
+    """Like types, but per slot: the earliest past entry at or after the target generation wins, and may say "none"."""
+    slots = {a["slot"]: a["ability"] for a in pokemon.get("abilities", [])}
+    past = sorted((e for e in pokemon.get("past_abilities", []) if gen_number(e["generation"]["name"]) >= target_gen),
+                  key=lambda e: gen_number(e["generation"]["name"]), reverse=True)
+    for entry in past:
+        slots.update({a["slot"]: a["ability"] for a in entry["abilities"]})
+    # Slot 3 is the hidden ability, which only exists since Gen 5.
+    found = [slots[s] for s in (1, 2) if slots.get(s) and int(slots[s]["url"].rstrip("/").split("/")[-1]) <= LAST_GEN3_ABILITY]
+    return [a["name"].upper().replace("-", "_") for a in found]
 
 
 def resolve_base_stats(pokemon):
@@ -198,6 +222,8 @@ def build_effects(move):
         effects["drainPercent"] = meta["drain"]
     if meta.get("healing"):
         effects["healPercent"] = meta["healing"]
+    if name in CONTACT_MOVES:
+        effects["contact"] = True
     return effects
 
 
@@ -254,7 +280,7 @@ def build_species_row(pokemon, target_gen):
             "secondary_type": types[1] if len(types) > 1 else None,
             "base_hp": stats["hp"], "base_attack": stats["attack"], "base_defense": stats["defense"],
             "base_sp_attack": stats["sp_attack"], "base_sp_defense": stats["sp_defense"],
-            "base_speed": stats["speed"]}
+            "base_speed": stats["speed"], "abilities": resolve_abilities(pokemon, target_gen)}
 
 
 def sql_value(v):
@@ -262,7 +288,7 @@ def sql_value(v):
         return "NULL"
     if isinstance(v, int):
         return str(v)
-    if isinstance(v, dict):
+    if isinstance(v, (dict, list)):
         v = json.dumps(v)
     return "'" + str(v).replace("'", "''") + "'"
 
@@ -274,7 +300,7 @@ def insert_statement(table, columns, rows):
 
 
 SPECIES_COLS = ["id", "dex_number", "name", "generation", "primary_type", "secondary_type", "base_hp",
-                "base_attack", "base_defense", "base_sp_attack", "base_sp_defense", "base_speed"]
+                "base_attack", "base_defense", "base_sp_attack", "base_sp_defense", "base_speed", "abilities"]
 MOVE_COLS = ["id", "name", "generation", "type", "power", "accuracy", "pp", "priority", "ailment",
              "ailment_chance", "recoil_divisor", "effects"]
 
@@ -285,30 +311,38 @@ def load_seeded(migrations, before):
     number = lambda path: int(re.match(r"V(\d+)__", path.name).group(1))
     for path in sorted(migrations.glob("V*.sql"), key=number):
         sql = path.read_text(encoding="utf-8")
-        if number(path) < before and re.search(r"(CREATE|INSERT INTO|ALTER|UPDATE).*\b(moves|learnable_move)\b", sql):
+        if number(path) < before and re.search(r"(CREATE|INSERT INTO|ALTER|UPDATE).*\b(moves|learnable_move|pokemon_species)\b", sql):
             con.executescript("\n".join(l for l in sql.splitlines() if not l.startswith("SELECT setval")))
-    columns = MOVE_COLS[:-1]   # effects are always rewritten
-    seeded = {"species": {r[0] for r in con.execute("SELECT id FROM pokemon_species")},
-            "moves": {r[0]: dict(zip(columns, r)) for r in con.execute(f"SELECT {', '.join(columns)} FROM moves")},
-            "learnable": set(con.execute("SELECT species_id, move_id, version_group FROM learnable_move"))}
+
+    def rows(table, columns, json_column):
+        return {r[0]: dict(zip(columns, r)) | {json_column: json.loads(r[-1])}
+                for r in con.execute(f"SELECT {', '.join(columns)} FROM {table}")}
+
+    seeded = {"species": rows("pokemon_species", SPECIES_COLS, "abilities"), "moves": rows("moves", MOVE_COLS, "effects"),
+              "learnable": set(con.execute("SELECT species_id, move_id, version_group FROM learnable_move"))}
     con.close()
     return seeded
 
 
 def generate_sql(species_rows, move_rows, learn_rows, seeded, version_group, generated_on):
     """Only the difference from what is already seeded."""
-    for row in move_rows:
-        old = seeded["moves"].get(row["id"])
-        if old and any(old[c] != row[c] for c in old):
-            raise ValueError(f"{row['name']}: base values changed since it was seeded; decide how to migrate that by hand")
+    updates = []
+    for table, key, rows, json_column in (("pokemon_species", "species", species_rows, "abilities"), ("moves", "moves", move_rows, "effects")):
+        for row in rows:
+            old = seeded[key].get(row["id"])
+            if not old:
+                continue
+            if any(old[c] != row[c] for c in old if c != json_column):
+                raise ValueError(f"{row['name']}: base values changed since it was seeded; decide how to migrate that by hand")
+            if old[json_column] != row[json_column]:
+                updates.append(f"UPDATE {table} SET {json_column} = {sql_value(row[json_column])} WHERE id = {row['id']};   -- {row['name']}")
     new_species = [r for r in species_rows if r["id"] not in seeded["species"]]
     new_moves = [r for r in move_rows if r["id"] not in seeded["moves"]]
-    updated = [r for r in move_rows if r["id"] in seeded["moves"] and r["effects"]]
     new_learn = [r for r in learn_rows if (r["species_id"], r["move_id"], r["version_group"]) not in seeded["learnable"]]
 
     parts = [f"-- GENERATED by tools/generate_seed.py on {generated_on} from PokeAPI. Do not edit by hand.",
              f"-- Data for '{version_group}' that earlier migrations do not have yet.", ""]
-    parts += [f"UPDATE moves SET effects = {sql_value(r['effects'])} WHERE id = {r['id']};   -- {r['name']}" for r in updated]
+    parts += updates
     for table, columns, rows in (("pokemon_species", SPECIES_COLS, new_species), ("moves", MOVE_COLS, new_moves),
                                  ("learnable_move", ["species_id", "move_id", "version_group"], new_learn)):
         if rows:

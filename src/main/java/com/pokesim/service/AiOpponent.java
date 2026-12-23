@@ -2,6 +2,7 @@ package com.pokesim.service;
 
 import com.pokesim.engine.ActionKind;
 import com.pokesim.engine.Battle;
+import com.pokesim.engine.BattleEngine;
 import com.pokesim.engine.BattlePokemon;
 import com.pokesim.engine.BattleSide;
 import com.pokesim.engine.DamageCalculator;
@@ -54,8 +55,7 @@ public class AiOpponent {
 
     /** May take seconds (network): never call this inside a transaction. */
     public Decision choose(Battle battle, Side me) {
-        BattlePokemon foe = battle.side(me.opponent()).active();
-        List<Option> options = options(battle.side(me), foe);
+        List<Option> options = options(battle, me);
         Optional<LlmClient.Reply> reply = options.size() == 1 ? Optional.empty()
                 : llm.ask(SYSTEM, prompt(battle, me, options)).filter(r -> r.choice() >= 1 && r.choice() <= options.size());
         if (reply.isPresent()) {
@@ -73,7 +73,9 @@ public class AiOpponent {
 
     // ------------------------------------------------------------------ options
 
-    private List<Option> options(BattleSide side, BattlePokemon foe) {
+    private List<Option> options(Battle battle, Side me) {
+        BattleSide side = battle.side(me);
+        BattlePokemon foe = battle.side(me.opponent()).active();
         BattlePokemon active = side.active();
         List<Option> options = new ArrayList<>();
         for (int i = 0; i < active.moves().size(); i++) {
@@ -85,6 +87,7 @@ public class AiOpponent {
         if (options.isEmpty()) {
             options.add(new Option(new PendingAction(ActionKind.MOVE, 0), "Use Struggle", moveScore(active, foe, Move.struggle())));
         }
+        if (BattleEngine.isTrapped(battle, me)) return options;
         for (int i : bench(side)) {
             BattlePokemon p = side.team().get(i);
             options.add(new Option(new PendingAction(ActionKind.SWITCH, i), "Switch to " + describe(p)
@@ -111,6 +114,7 @@ public class AiOpponent {
      * HP, and a stat change 25% while the user is healthy, but only up to 2 stages. Zero for anything that would fail.
      */
     private double moveScore(BattlePokemon user, BattlePokemon foe, Move move) {
+        if (move.targetsFoe() && foe.ability().immuneTo(move)) return 0;
         double hitChance = move.accuracy() == null ? 1 : move.accuracy() / 100.0;
         if (move.isDamaging()) {
             int damage = Math.min(foe.currentHp(), calculator.calculate(user, foe, move, false, AVERAGE_ROLL));
@@ -122,11 +126,12 @@ public class AiOpponent {
             return user.currentHp() * 2 < user.maxHp() ? user.maxHp() * effects.healPercent() / 100.0 : 0;
         }
         if (foe.currentHp() * 2 <= foe.maxHp()) return 0;   // nearly beaten: attack instead
-        boolean afflicts = rules.canBeAfflicted(foe, move.ailment()) || (effects.confusionChance() > 0 && !foe.isConfused());
+        boolean afflicts = rules.canBeAfflicted(foe, move.ailment()) || (effects.confusionChance() > 0 && !foe.isConfused() && !foe.ability().blocksConfusion());
         if (afflicts) return hitChance * 0.3 * foe.maxHp();
         BattlePokemon changed = effects.onUser() ? user : foe;
         boolean worthwhile = user.currentHp() * 2 > user.maxHp()
-                && effects.statChanges().stream().anyMatch(c -> Math.abs(changed.stage(c.stat())) < 2);
+                && effects.statChanges().stream().anyMatch(c -> Math.abs(changed.stage(c.stat())) < 2
+                        && (effects.onUser() || !foe.ability().blocksStatDrop(c.stat())));
         return worthwhile ? hitChance * 0.25 * foe.maxHp() : 0;
     }
 
@@ -143,7 +148,7 @@ public class AiOpponent {
     }
 
     private static String describe(BattlePokemon p) {
-        return p.name() + " (" + p.types() + ", level " + p.level() + ", " + p.currentHp() + "/" + p.maxHp() + " HP"
+        return p.name() + " (" + p.types() + ", level " + p.level() + ", " + p.currentHp() + "/" + p.maxHp() + " HP, ability " + p.ability().label()
                 + (p.status() == StatusCondition.NONE ? "" : ", " + p.status()) + (p.isConfused() ? ", confused" : "")
                 + (p.stages().isEmpty() ? "" : ", stat stages " + p.stages()) + ")";
     }

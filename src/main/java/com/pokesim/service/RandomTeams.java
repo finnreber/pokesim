@@ -43,7 +43,8 @@ public class RandomTeams {
             Collections.shuffle(learnable, random);
             List<Move> chosen = new ArrayList<>(List.of(firstAttack.toEngine()));
             learnable.stream().limit(3).forEach(m -> chosen.add(m.toEngine()));
-            party.add(BattlePokemon.create(EngineMapper.species(s), level, chosen, rules));
+            party.add(BattlePokemon.create(EngineMapper.species(s), level, chosen,
+                    s.getAbilities().get(random.nextInt(s.getAbilities().size())), rules));
         }
         return new BattleSide(id, party);
     }
