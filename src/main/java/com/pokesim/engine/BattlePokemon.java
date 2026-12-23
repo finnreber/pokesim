@@ -1,9 +1,13 @@
 package com.pokesim.engine;
 
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 
 /** One Pokemon in a battle: species + level + computed stats + mutable battle state. */
 public final class BattlePokemon {
+    public static final int MAX_STAGE = 6;
+
     private final Species species;
     private final int level;
     private final StatBlock stats;
@@ -12,6 +16,11 @@ public final class BattlePokemon {
     private StatusCondition status = StatusCondition.NONE;
     private int sleepTurns;
     private int toxicCounter;
+    /** Only stats that were changed; everything else is at stage 0. */
+    private final Map<Stat, Integer> stages = new EnumMap<>(Stat.class);
+    private int confusionTurns;
+    /** Lasts until the end of the turn, so it is never saved. */
+    private boolean flinched;
 
     public BattlePokemon(Species species, int level, StatBlock stats, List<Move> moves) {
         if (level < 1 || level > 100) throw new IllegalArgumentException("level must be 1-100");
@@ -40,6 +49,11 @@ public final class BattlePokemon {
     public StatusCondition status() { return status; }
     public int sleepTurns() { return sleepTurns; }
     public int toxicCounter() { return toxicCounter; }
+    public Map<Stat, Integer> stages() { return Map.copyOf(stages); }
+    public int stage(Stat stat) { return stages.getOrDefault(stat, 0); }
+    public boolean isConfused() { return confusionTurns > 0; }
+    public int confusionTurns() { return confusionTurns; }
+    public boolean hasFlinched() { return flinched; }
     public boolean hasAnyPp() { return moves.stream().anyMatch(m -> m.pp() > 0); }
 
     /** @return the HP actually removed (never more than the HP left) */
@@ -49,12 +63,39 @@ public final class BattlePokemon {
         return dealt;
     }
 
+    /** @return the HP actually restored (never above the maximum) */
+    public int heal(int amount) {
+        int restored = Math.min(Math.max(amount, 0), maxHp() - currentHp);
+        currentHp += restored;
+        return restored;
+    }
+
+    /** @return the stages actually gained or lost: 0 when the stat is already at its limit */
+    public int changeStage(Stat stat, int by) {
+        int before = stage(stat);
+        int after = Math.clamp(before + by, -MAX_STAGE, MAX_STAGE);
+        if (after == 0) stages.remove(stat);
+        else stages.put(stat, after);
+        return after - before;
+    }
+
+    /** Stat changes, confusion and the toxic counter only last while a Pokemon stays in battle. */
+    public void leaveBattle() {
+        stages.clear();
+        confusionTurns = 0;
+        flinched = false;
+        toxicCounter = 0;
+    }
+
     /** Used only when rebuilding a saved battle (see BattleSnapshots). */
-    void restoreState(int currentHp, StatusCondition status, int sleepTurns, int toxicCounter) {
+    void restoreState(int currentHp, StatusCondition status, int sleepTurns, int toxicCounter,
+                      Map<Stat, Integer> stages, int confusionTurns) {
         this.currentHp = currentHp;
         this.status = status;
         this.sleepTurns = sleepTurns;
         this.toxicCounter = toxicCounter;
+        this.stages.putAll(stages);
+        this.confusionTurns = confusionTurns;
     }
 
     public void setStatus(StatusCondition status) {
@@ -63,8 +104,9 @@ public final class BattlePokemon {
         if (status != StatusCondition.SLEEP) sleepTurns = 0;
     }
 
+    public void setConfusionTurns(int turns) { this.confusionTurns = turns; }
+    public void setFlinched(boolean flinched) { this.flinched = flinched; }
     public void setSleepTurns(int turns) { this.sleepTurns = turns; }
     public void decrementSleep() { if (sleepTurns > 0) sleepTurns--; }
     public void incrementToxic() { toxicCounter++; }
-    public void resetToxic() { toxicCounter = 0; }
 }

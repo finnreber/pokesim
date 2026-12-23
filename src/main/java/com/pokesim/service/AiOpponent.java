@@ -6,6 +6,7 @@ import com.pokesim.engine.BattlePokemon;
 import com.pokesim.engine.BattleSide;
 import com.pokesim.engine.DamageCalculator;
 import com.pokesim.engine.Move;
+import com.pokesim.engine.MoveEffects;
 import com.pokesim.engine.MoveSlot;
 import com.pokesim.engine.Ruleset;
 import com.pokesim.engine.Side;
@@ -105,14 +106,28 @@ public class AiOpponent {
         return user.moves().stream().filter(s -> s.pp() > 0).mapToDouble(s -> moveScore(user, foe, s.move())).max().orElse(0);
     }
 
-    /** Expected HP removed. A status move counts as 30% of a healthy target's HP, and nothing if it would fail. */
+    /**
+     * Expected HP swing. Healing counts once HP is low. A status condition or confusion is worth 30% of a healthy target's
+     * HP, and a stat change 25% while the user is healthy, but only up to 2 stages. Zero for anything that would fail.
+     */
     private double moveScore(BattlePokemon user, BattlePokemon foe, Move move) {
         double hitChance = move.accuracy() == null ? 1 : move.accuracy() / 100.0;
         if (move.isDamaging()) {
-            return hitChance * Math.min(foe.currentHp(), calculator.calculate(user, foe, move, false, AVERAGE_ROLL));
+            int damage = Math.min(foe.currentHp(), calculator.calculate(user, foe, move, false, AVERAGE_ROLL));
+            int drained = Math.min(user.maxHp() - user.currentHp(), damage * move.effects().drainPercent() / 100);
+            return hitChance * (damage + drained);
         }
-        boolean useful = foe.currentHp() * 2 > foe.maxHp() && rules.canBeAfflicted(foe, move.ailment());
-        return useful ? hitChance * 0.3 * foe.maxHp() : 0;
+        MoveEffects effects = move.effects();
+        if (effects.healPercent() > 0) {
+            return user.currentHp() * 2 < user.maxHp() ? user.maxHp() * effects.healPercent() / 100.0 : 0;
+        }
+        if (foe.currentHp() * 2 <= foe.maxHp()) return 0;   // nearly beaten: attack instead
+        boolean afflicts = rules.canBeAfflicted(foe, move.ailment()) || (effects.confusionChance() > 0 && !foe.isConfused());
+        if (afflicts) return hitChance * 0.3 * foe.maxHp();
+        BattlePokemon changed = effects.onUser() ? user : foe;
+        boolean worthwhile = user.currentHp() * 2 > user.maxHp()
+                && effects.statChanges().stream().anyMatch(c -> Math.abs(changed.stage(c.stat())) < 2);
+        return worthwhile ? hitChance * 0.25 * foe.maxHp() : 0;
     }
 
     // ------------------------------------------------------------------ prompt
@@ -129,15 +144,16 @@ public class AiOpponent {
 
     private static String describe(BattlePokemon p) {
         return p.name() + " (" + p.types() + ", level " + p.level() + ", " + p.currentHp() + "/" + p.maxHp() + " HP"
-                + (p.status() == StatusCondition.NONE ? "" : ", " + p.status()) + ")";
+                + (p.status() == StatusCondition.NONE ? "" : ", " + p.status()) + (p.isConfused() ? ", confused" : "")
+                + (p.stages().isEmpty() ? "" : ", stat stages " + p.stages()) + ")";
     }
 
     private String describe(Move move, BattlePokemon foe) {
         String accuracy = move.accuracy() == null ? "never misses" : move.accuracy() + "% accuracy";
-        String ailment = move.ailment() == StatusCondition.NONE ? "" : ", " + move.ailmentChance() + "% " + move.ailment();
+        String extra = move.describe().isEmpty() ? "" : ", " + move.describe();
         String effect = move.isDamaging()
                 ? "power " + move.power() + ", x" + calculator.effectiveness(move, foe) + " vs opponent's active" : "no damage";
-        return move.name() + " (" + move.type() + ", " + effect + ", " + accuracy + ailment + ")";
+        return move.name() + " (" + move.type() + ", " + effect + ", " + accuracy + extra + ")";
     }
 
     private static String clean(String comment) {

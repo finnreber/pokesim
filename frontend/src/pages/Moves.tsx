@@ -1,14 +1,7 @@
 import { useState } from 'react'
 import { all, type Move } from '../api'
-import { pretty, statusName } from '../replay'
+import { pretty, sentence } from '../replay'
 import { ErrorText, TypeFilter, TypeTag, useLoad } from '../ui'
-
-const effect = (m: Move) => [
-  m.ailment !== 'NONE' && (m.power ? `${m.ailmentChance}% chance: target is ${statusName(m.ailment)}` : `Target is ${statusName(m.ailment)}`),
-  m.recoilDivisor > 0 && `User takes 1/${m.recoilDivisor} of the damage`,
-  m.priority > 0 && 'Goes first',
-  m.priority < 0 && 'Goes last',
-].filter(Boolean).join('. ')
 
 export function MoveTable({ moves }: { moves: Move[] }) {
   return (
@@ -20,7 +13,7 @@ export function MoveTable({ moves }: { moves: Move[] }) {
             <tr key={m.id}>
               <th scope="row">{pretty(m.name)}</th><td><TypeTag type={m.type} /></td><td>{pretty(m.category)}</td>
               <td className="num">{m.power || '–'}</td><td className="num">{m.accuracy ? `${m.accuracy}%` : 'Always hits'}</td>
-              <td className="num">{m.pp}</td><td>{effect(m)}</td>
+              <td className="num">{m.pp}</td><td>{sentence(m.description)}</td>
             </tr>
           ))}
         </tbody>

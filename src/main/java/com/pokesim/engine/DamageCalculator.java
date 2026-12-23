@@ -22,8 +22,14 @@ public final class DamageCalculator {
 
         MoveCategory category = rules.categoryOf(move);
         boolean physical = category == MoveCategory.PHYSICAL;
-        int atk = physical ? attacker.stats().attack() : attacker.stats().spAttack();
-        int def = Math.max(1, physical ? defender.stats().defense() : defender.stats().spDefense());
+        int atkStage = attacker.stage(physical ? Stat.ATTACK : Stat.SP_ATTACK);
+        int defStage = defender.stage(physical ? Stat.DEFENSE : Stat.SP_DEFENSE);
+        if (crit) {   // a critical hit ignores the stages that would have weakened it
+            atkStage = Math.max(0, atkStage);
+            defStage = Math.min(0, defStage);
+        }
+        int atk = (physical ? attacker.stats().attack() : attacker.stats().spAttack()) * rules.statStagePercent(atkStage) / 100;
+        int def = Math.max(1, (physical ? defender.stats().defense() : defender.stats().spDefense()) * rules.statStagePercent(defStage) / 100);
 
         int damage = (2 * attacker.level() / 5 + 2) * move.power() * atk / def / 50;
         if (physical && attacker.status() == StatusCondition.BURN) damage /= 2;

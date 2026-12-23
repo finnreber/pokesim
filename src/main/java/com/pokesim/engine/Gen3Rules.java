@@ -4,12 +4,14 @@ import java.util.Set;
 
 /**
  * Generation 3 mechanics (Ruby/Sapphire/FireRed/LeafGreen/Emerald), simplified:
- * level-scaled stats with fixed IV 31 / EV 0 / neutral nature, no abilities, items or stat stages yet.
+ * level-scaled stats with fixed IV 31 / EV 0 / neutral nature, no abilities or items yet.
  * Physical/special is decided by the move's TYPE (the per-move split only arrived in Gen 4).
  */
 public final class Gen3Rules implements Ruleset {
     private static final int IV = 31;
     private static final int EV = 0;
+    private static final int[] CRIT_DENOMINATORS = {16, 8, 4, 3, 2};
+    private static final int[] ACCURACY_PERCENT = {33, 36, 43, 50, 60, 75, 100, 133, 166, 200, 250, 266, 300};
     private static final Set<PokemonType> PHYSICAL = Set.of(
             PokemonType.NORMAL, PokemonType.FIGHTING, PokemonType.FLYING, PokemonType.POISON,
             PokemonType.GROUND, PokemonType.ROCK, PokemonType.BUG, PokemonType.GHOST,
@@ -57,7 +59,13 @@ public final class Gen3Rules implements Ruleset {
         };
     }
 
-    @Override public int criticalHitDenominator() { return 16; }
+    @Override public int criticalHitDenominator(int critStage) { return CRIT_DENOMINATORS[Math.min(critStage, CRIT_DENOMINATORS.length - 1)]; }
+    @Override public int statStagePercent(int stage) { return stage >= 0 ? 50 * (2 + stage) : 200 / (2 - stage); }
+    @Override public int accuracyStagePercent(int stage) { return ACCURACY_PERCENT[stage + BattlePokemon.MAX_STAGE]; }
+    @Override public int minConfusionTurns() { return 2; }
+    @Override public int maxConfusionTurns() { return 5; }
+    @Override public int confusionSelfHitPercent() { return 50; }
+    @Override public int confusionSelfHitPower() { return 40; }
     @Override public int criticalHitMultiplier() { return 2; }
     @Override public double stabMultiplier() { return 1.5; }
     @Override public int fullParalysisChancePercent() { return 25; }

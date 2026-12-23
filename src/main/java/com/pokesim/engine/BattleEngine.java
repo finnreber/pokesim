@@ -9,7 +9,7 @@ import java.util.List;
  * (battle state + two actions + a RandomSource) in, (mutated state + event log) out.
  *
  * Turn order: switches first, then moves by priority bracket, then speed (ties broken randomly).
- * After all actions: burn/poison damage. Then faint handling / win check.
+ * Stat changes, confusion and flinching end when a Pokemon leaves battle. After all actions: burn/poison damage. Then faint handling / win check.
  */
 public final class BattleEngine {
     private static final int SWITCH_PRIORITY = 6;
@@ -46,6 +46,7 @@ public final class BattleEngine {
                 case Action.UseMove m -> useMove(battle, q.side(), m.moveIndex(), events);
             }
         }
+        for (Side s : Side.values()) battle.side(s).active().setFlinched(false);
         applyResidualDamage(battle, events);
         settle(battle, events);
         return events;
@@ -60,6 +61,7 @@ public final class BattleEngine {
         validateSwitchTarget(battle.side(side), teamIndex);
 
         List<BattleEvent> events = new ArrayList<>();
+        battle.side(side).active().leaveBattle();
         battle.side(side).setActive(teamIndex);
         events.add(new BattleEvent(EventType.SWITCH, side,
                 side + " sent out " + battle.side(side).active().name() + "!", teamIndex));
@@ -131,7 +133,7 @@ public final class BattleEngine {
     }
 
     private int effectiveSpeed(BattlePokemon p) {
-        int speed = p.stats().speed();
+        int speed = p.stats().speed() * rules.statStagePercent(p.stage(Stat.SPEED)) / 100;
         if (p.status() == StatusCondition.PARALYSIS) speed = (int) (speed * rules.paralysisSpeedMultiplier());
         return speed;
     }
@@ -141,7 +143,7 @@ public final class BattleEngine {
     private void switchTo(Battle battle, Side side, int index, List<BattleEvent> events) {
         BattleSide bs = battle.side(side);
         BattlePokemon out = bs.active();
-        out.resetToxic();
+        out.leaveBattle();
         bs.setActive(index);
         events.add(new BattleEvent(EventType.SWITCH, side,
                 side + " withdrew " + out.name() + " and sent out " + bs.active().name() + "!", index));
@@ -168,16 +170,46 @@ public final class BattleEngine {
         if (slot != null) slot.usePp();
         events.add(new BattleEvent(EventType.MOVE_USED, side, side + "'s " + user.name() + " used " + move.name() + "!", 0));
 
-        if (!accuracyCheck(move)) {
+        if (!accuracyCheck(user, target, move)) {
             events.add(new BattleEvent(EventType.MISSED, side, side + "'s " + user.name() + "'s attack missed!", 0));
             return;
         }
         if (move.isDamaging()) dealDamage(side, user, target, move, events);
-        else applyStatusMove(side.opponent(), target, move, events);
+        else applyStatusMove(side, user, target, move, events);
     }
 
-    /** Sleep, freeze and paralysis can stop a Pokemon from acting. */
+    /** Checked in this order: sleep or freeze, flinching, confusion, paralysis. */
     private boolean canAct(BattlePokemon user, Side side, List<BattleEvent> events) {
+        if (!awake(user, side, events)) return false;
+        if (user.hasFlinched()) {
+            events.add(new BattleEvent(EventType.CANT_MOVE, side, side + "'s " + user.name() + " flinched!", 0));
+            return false;
+        }
+        if (user.isConfused() && hurtByConfusion(user, side, events)) return false;
+        if (user.status() == StatusCondition.PARALYSIS && rng.nextInt(100) < rules.fullParalysisChancePercent()) {
+            events.add(new BattleEvent(EventType.CANT_MOVE, side, side + "'s " + user.name() + " is fully paralyzed!", 0));
+            return false;
+        }
+        return true;
+    }
+
+    /** @return true if the confused Pokemon hit itself instead of acting */
+    private boolean hurtByConfusion(BattlePokemon user, Side side, List<BattleEvent> events) {
+        user.setConfusionTurns(user.confusionTurns() - 1);
+        if (!user.isConfused()) {
+            events.add(new BattleEvent(EventType.CONFUSION_ENDED, side, side + "'s " + user.name() + " snapped out of its confusion!", 0));
+            return false;
+        }
+        events.add(new BattleEvent(EventType.CONFUSED, side, side + "'s " + user.name() + " is confused!", 0));
+        if (rng.nextInt(100) >= rules.confusionSelfHitPercent()) return false;
+        Move selfHit = Move.damaging("confusion", PokemonType.TYPELESS, rules.confusionSelfHitPower(), null, 1);
+        int dealt = user.takeDamage(calculator.calculate(user, user, selfHit, false, 85 + rng.nextInt(16)));
+        events.add(new BattleEvent(EventType.CONFUSION_DAMAGE, side, user.name() + " hurt itself in its confusion and lost " + dealt + " HP.", dealt));
+        if (user.isFainted()) events.add(faintEvent(side, user));
+        return true;
+    }
+
+    private boolean awake(BattlePokemon user, Side side, List<BattleEvent> events) {
         switch (user.status()) {
             case SLEEP -> {
                 if (user.sleepTurns() > 0) {
@@ -197,20 +229,17 @@ public final class BattleEngine {
                     return false;
                 }
             }
-            case PARALYSIS -> {
-                if (rng.nextInt(100) < rules.fullParalysisChancePercent()) {
-                    events.add(new BattleEvent(EventType.CANT_MOVE, side, side + "'s " + user.name() + " is fully paralyzed!", 0));
-                    return false;
-                }
-            }
             default -> { }
         }
         return true;
     }
 
-    /** Draws no random number when the move cannot miss (accuracy null or 100). */
-    private boolean accuracyCheck(Move move) {
-        return move.accuracy() == null || move.accuracy() >= 100 || rng.nextInt(100) < move.accuracy();
+    /** Draws no random number when the move cannot miss (no accuracy value, or a chance of 100% or more). */
+    private boolean accuracyCheck(BattlePokemon user, BattlePokemon target, Move move) {
+        if (move.accuracy() == null) return true;
+        int stage = Math.clamp(user.stage(Stat.ACCURACY) - target.stage(Stat.EVASION), -BattlePokemon.MAX_STAGE, BattlePokemon.MAX_STAGE);
+        int chance = move.accuracy() * rules.accuracyStagePercent(stage) / 100;
+        return chance >= 100 || rng.nextInt(100) < chance;
     }
 
     private void dealDamage(Side userSide, BattlePokemon user, BattlePokemon target, Move move, List<BattleEvent> events) {
@@ -220,7 +249,7 @@ public final class BattleEngine {
             events.add(new BattleEvent(EventType.NO_EFFECT, targetSide, "It doesn't affect " + target.name() + "...", 0));
             return;
         }
-        boolean crit = rng.nextInt(rules.criticalHitDenominator()) == 0;
+        boolean crit = rng.nextInt(rules.criticalHitDenominator(move.effects().critStage())) == 0;
         int roll = 85 + rng.nextInt(16);
         int dealt = target.takeDamage(calculator.calculate(user, target, move, crit, roll));
 
@@ -235,6 +264,10 @@ public final class BattleEngine {
                 && rng.nextInt(100) < move.ailmentChance()) {
             inflict(targetSide, target, move.ailment(), events);
         }
+        applySecondaryEffects(userSide, user, target, move, events);
+        if (move.effects().drainPercent() > 0 && dealt > 0) {
+            heal(userSide, user, Math.max(1, dealt * move.effects().drainPercent() / 100), events);
+        }
         if (move.recoilDivisor() > 0 && dealt > 0) {
             int recoil = user.takeDamage(Math.max(1, dealt / move.recoilDivisor()));
             events.add(new BattleEvent(EventType.RECOIL, userSide, user.name() + " is hit with recoil!", recoil));
@@ -242,12 +275,64 @@ public final class BattleEngine {
         }
     }
 
-    private void applyStatusMove(Side targetSide, BattlePokemon target, Move move, List<BattleEvent> events) {
-        if (move.ailment() == StatusCondition.NONE || !rules.canBeAfflicted(target, move.ailment())) {
-            events.add(new BattleEvent(EventType.FAILED, targetSide, "But it failed!", 0));
-            return;
+    /** Extra effects of a damaging move. Effects on the user still happen if the target fainted. */
+    private void applySecondaryEffects(Side userSide, BattlePokemon user, BattlePokemon target, Move move, List<BattleEvent> events) {
+        MoveEffects effects = move.effects();
+        boolean targetStands = !target.isFainted();
+        if (!effects.statChanges().isEmpty() && (effects.onUser() || targetStands) && happens(effects.statChance())) {
+            changeStats(effects.onUser() ? userSide : userSide.opponent(), effects.onUser() ? user : target, effects, events);
         }
-        inflict(targetSide, target, move.ailment(), events);
+        if (targetStands && !target.isConfused() && happens(effects.confusionChance())) confuse(userSide.opponent(), target, events);
+        if (targetStands && happens(effects.flinchChance())) target.setFlinched(true);   // no effect if it already moved
+    }
+
+    /** Draws no random number for 0% and 100%. */
+    private boolean happens(int percent) {
+        return percent >= 100 || (percent > 0 && rng.nextInt(100) < percent);
+    }
+
+    /** A status move fails only if none of its effects could happen. */
+    private void applyStatusMove(Side userSide, BattlePokemon user, BattlePokemon target, Move move, List<BattleEvent> events) {
+        Side targetSide = userSide.opponent();
+        MoveEffects effects = move.effects();
+        boolean worked = false;
+        if (effects.healPercent() > 0) worked = heal(userSide, user, user.maxHp() * effects.healPercent() / 100, events);
+        if (!effects.statChanges().isEmpty()) {
+            worked |= changeStats(effects.onUser() ? userSide : targetSide, effects.onUser() ? user : target, effects, events);
+        }
+        if (move.ailment() != StatusCondition.NONE && rules.canBeAfflicted(target, move.ailment())) {
+            inflict(targetSide, target, move.ailment(), events);
+            worked = true;
+        }
+        if (effects.confusionChance() > 0 && !target.isConfused()) {
+            confuse(targetSide, target, events);
+            worked = true;
+        }
+        if (!worked) events.add(new BattleEvent(EventType.FAILED, targetSide, "But it failed!", 0));
+    }
+
+    /** @return true if at least one stat moved */
+    private boolean changeStats(Side side, BattlePokemon p, MoveEffects effects, List<BattleEvent> events) {
+        boolean changed = false;
+        for (StatChange c : effects.statChanges()) {
+            int by = p.changeStage(c.stat(), c.stages());
+            if (by == 0) continue;
+            changed = true;
+            events.add(new BattleEvent(EventType.STAT_CHANGED, side, p.name() + "'s " + c.stat().label()
+                    + (Math.abs(by) > 1 ? " sharply" : "") + (by > 0 ? " rose!" : " fell!"), by));
+        }
+        return changed;
+    }
+
+    private void confuse(Side side, BattlePokemon p, List<BattleEvent> events) {
+        p.setConfusionTurns(rules.minConfusionTurns() + rng.nextInt(rules.maxConfusionTurns() - rules.minConfusionTurns() + 1));
+        events.add(new BattleEvent(EventType.CONFUSED, side, p.name() + " became confused!", 0));
+    }
+
+    private boolean heal(Side side, BattlePokemon p, int amount, List<BattleEvent> events) {
+        int restored = p.heal(amount);
+        if (restored > 0) events.add(new BattleEvent(EventType.HEALED, side, p.name() + " regained " + restored + " HP.", restored));
+        return restored > 0;
     }
 
     private void inflict(Side side, BattlePokemon target, StatusCondition status, List<BattleEvent> events) {

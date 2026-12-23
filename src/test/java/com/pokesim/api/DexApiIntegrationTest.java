@@ -153,4 +153,13 @@ class DexApiIntegrationTest extends IntegrationTestBase {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("UP"));
     }
+
+    @Test @DisplayName("moves come with their effects in words")
+    void moveDescriptions() throws Exception {
+        mvc.perform(get("/api/v1/moves?name=swords-dance"))
+                .andExpect(jsonPath("$.items[0].description").value("raises the user's Attack by 2"));
+        mvc.perform(get("/api/v1/moves?name=crunch"))   // seeded by V2, effect added later; Gen 3 lowers Sp. Def
+                .andExpect(jsonPath("$.items[0].description").value("20% chance: lowers the target's Sp. Def"));
+        mvc.perform(get("/api/v1/moves?name=pound")).andExpect(jsonPath("$.items[0].description").value(""));
+    }
 }

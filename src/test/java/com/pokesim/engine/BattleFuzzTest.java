@@ -20,16 +20,26 @@ class BattleFuzzTest {
 
     private Move randomMove(Random r, boolean forceDamaging) {
         PokemonType t = TYPES[r.nextInt(TYPES.length)];
-        int kind = forceDamaging ? 0 : r.nextInt(5);
+        int kind = forceDamaging ? 0 : r.nextInt(8);
         int pp = 1 + r.nextInt(12);
         return switch (kind) {
             case 0, 1 -> Move.damaging("D" + r.nextInt(999), t, 20 + r.nextInt(100), r.nextBoolean() ? null : 60 + r.nextInt(41), pp);
             case 2 -> new Move("R" + r.nextInt(999), t, 60 + r.nextInt(60), 100, pp, r.nextInt(3) - 1, StatusCondition.NONE, 0, 3 + r.nextInt(2));
             case 3 -> new Move("S" + r.nextInt(999), t, 30 + r.nextInt(60), 100, pp, 0,
                     StatusCondition.values()[1 + r.nextInt(5)], 1 + r.nextInt(100), 0);
+            case 4 -> new Move("E" + r.nextInt(999), t, 20 + r.nextInt(80), 90, pp, 0, StatusCondition.NONE, 0, 0, randomEffects(r, r.nextInt(101)));
+            case 5, 6 -> new Move("B" + r.nextInt(999), t, 0, r.nextBoolean() ? null : 85, pp, 0, StatusCondition.NONE, 0, 0, randomEffects(r, 100));
             default -> Move.status("T" + r.nextInt(999), t, r.nextBoolean() ? null : 70 + r.nextInt(31), pp,
                     StatusCondition.values()[1 + r.nextInt(5)]);
         };
+    }
+
+    private MoveEffects randomEffects(Random r, int chance) {
+        Stat[] stats = Stat.values();
+        List<StatChange> changes = List.of(new StatChange(stats[r.nextInt(stats.length)], 1 + r.nextInt(2)),
+                new StatChange(stats[r.nextInt(stats.length)], -1 - r.nextInt(2)));
+        return new MoveEffects(changes, r.nextBoolean(), chance, r.nextInt(3) == 0 ? chance : 0, r.nextInt(3) == 0 ? chance : 0,
+                r.nextInt(3), r.nextInt(3) * 25, r.nextInt(3) * 25);
     }
 
     private BattleSide randomSide(Side id, Random r) {
@@ -62,6 +72,10 @@ class BattleFuzzTest {
                 assertTrue(p.currentHp() >= 0 && p.currentHp() <= p.maxHp(), "HP out of range, " + ctx);
                 if (p.status() != StatusCondition.SLEEP) assertEquals(0, p.sleepTurns(), "stray sleep counter, " + ctx);
                 if (p.status() != StatusCondition.BADLY_POISONED) assertEquals(0, p.toxicCounter(), "stray toxic counter, " + ctx);
+                p.stages().forEach((stat, stage) -> assertTrue(stage != 0 && Math.abs(stage) <= 6, "stage out of range, " + ctx));
+                assertTrue(p.confusionTurns() >= 0 && p.confusionTurns() <= 5, "confusion out of range, " + ctx);
+                assertFalse(p.hasFlinched(), "flinch outlived its turn, " + ctx);
+                if (p != b.side(side).active()) assertTrue(p.stages().isEmpty() && !p.isConfused(), "benched but still changed, " + ctx);
                 for (MoveSlot m : p.moves()) assertTrue(m.pp() >= 0 && m.pp() <= m.move().pp(), "PP out of range, " + ctx);
             }
         }

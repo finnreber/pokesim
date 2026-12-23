@@ -9,7 +9,8 @@ from pathlib import Path
 
 import generate_seed as g
 
-V1_SCHEMA = Path(__file__).resolve().parent.parent / "src/main/resources/db/migration/V1__reference_data.sql"
+MIGRATIONS = Path(__file__).resolve().parent.parent / "src/main/resources/db/migration"
+NOTHING_SEEDED = {"species": set(), "moves": {}, "learnable": set()}
 FRLG = "firered-leafgreen"
 
 
@@ -31,12 +32,15 @@ def pokemon(pid, name, types, moves, past_types=None):
 
 
 def move(mid, name, mtype, power, accuracy, pp, damage_class, category, ailment="none", chance=0,
-         drain=0, generation="generation-i", past_values=None, flinch=0, priority=0):
+         drain=0, generation="generation-i", past_values=None, flinch=0, priority=0, stats=(), stat_chance=0,
+         target="selected-pokemon", healing=0, crit=0):
     return {"id": mid, "name": name, "type": named(mtype), "power": power, "accuracy": accuracy, "pp": pp,
             "priority": priority, "damage_class": named(damage_class), "generation": named(generation),
-            "past_values": past_values or [],
+            "past_values": past_values or [], "target": named(target),
+            "stat_changes": [{"stat": named(s), "change": c} for s, c in stats],
             "meta": {"category": named(category), "ailment": named(ailment), "ailment_chance": chance,
-                     "drain": drain, "flinch_chance": flinch, "crit_rate": 0}}
+                     "drain": drain, "flinch_chance": flinch, "crit_rate": crit,
+                     "stat_chance": stat_chance, "healing": healing}}
 
 
 class SpeciesRewindTest(unittest.TestCase):
@@ -114,7 +118,7 @@ class MoveRowTest(unittest.TestCase):
         self.assertEqual(("BADLY_POISONED", 0, 100), (r["ailment"], r["power"], r["ailment_chance"]))
 
     def test_unsupported_ailment_on_status_move_is_excluded(self):
-        r, reason, _ = self.row(move(48, "supersonic", "normal", None, 55, 20, "status", "ailment", "confusion"))
+        r, reason, _ = self.row(move(73, "leech-seed", "grass", None, 90, 10, "status", "ailment", "leech-seed"))
         self.assertIsNone(r)
         self.assertIn("unsupported effect", reason)
 
@@ -123,10 +127,39 @@ class MoveRowTest(unittest.TestCase):
         self.assertEqual("NONE", r["ailment"])
         self.assertIn("ailment 'trap'", stripped)
 
-    def test_stat_change_and_flinch_are_reported(self):
-        r, _, stripped = self.row(move(94, "psychic", "psychic", 90, 100, 10, "special", "damage-lower", flinch=10))
-        self.assertIsNotNone(r)
-        self.assertEqual(["stat change", "flinch"], stripped)
+    def effects(self, *args, **kwargs):
+        r, reason, stripped = self.row(move(*args, **kwargs))
+        self.assertIsNone(reason)
+        self.assertEqual([], stripped)
+        return r["effects"]
+
+    def test_secondary_effects_of_damaging_moves(self):
+        self.assertEqual({"statChanges": [{"stat": "SP_DEFENSE", "stages": -1}], "statChance": 10},
+                         self.effects(94, "psychic", "psychic", 90, 100, 10, "special", "damage-lower",
+                                      stats=[("special-defense", -1)], stat_chance=10))
+        self.assertEqual({"statChanges": [{"stat": "ATTACK", "stages": 1}], "statChance": 10, "onUser": True},
+                         self.effects(232, "metal-claw", "steel", 50, 95, 35, "physical", "damage-raise",
+                                      stats=[("attack", 1)], stat_chance=10))
+        self.assertEqual({"flinchChance": 30}, self.effects(44, "bite", "dark", 60, 100, 25, "physical", "damage", flinch=30))
+        self.assertEqual({"critStage": 1}, self.effects(163, "slash", "normal", 70, 100, 20, "physical", "damage", crit=1))
+        self.assertEqual({"drainPercent": 50}, self.effects(71, "absorb", "grass", 20, 100, 20, "special", "damage-heal", drain=50))
+        self.assertEqual({"confusionChance": 10}, self.effects(93, "confusion", "psychic", 50, 100, 25, "special",
+                                                               "damage-ailment", "confusion", 10))
+
+    def test_effects_of_status_moves_always_happen(self):
+        self.assertEqual({"statChanges": [{"stat": "ATTACK", "stages": 2}], "statChance": 100, "onUser": True},
+                         self.effects(14, "swords-dance", "normal", None, None, 20, "status", "net-good-stats",
+                                      stats=[("attack", 2)], target="user"))
+        self.assertEqual({"confusionChance": 100}, self.effects(48, "supersonic", "normal", None, 55, 20, "status", "ailment", "confusion"))
+        self.assertEqual({"healPercent": 50}, self.effects(105, "recover", "normal", None, None, 20, "status", "heal",
+                                                           healing=50, target="user"))
+
+    def test_gen3_effects_replace_todays(self):
+        crunch = self.effects(242, "crunch", "dark", 80, 100, 15, "physical", "damage-lower", stats=[("defense", -1)], stat_chance=20)
+        self.assertEqual([{"stat": "SP_DEFENSE", "stages": -1}], crunch["statChanges"])
+        self.assertEqual({}, self.effects(127, "waterfall", "water", 80, 100, 15, "physical", "damage", flinch=20))
+        self.assertEqual({}, self.effects(229, "rapid-spin", "normal", 20, 100, 40, "physical", "damage-raise",
+                                          stats=[("speed", 1)], stat_chance=100))
 
     def test_recoil_divisor_from_drain(self):
         r, _, _ = self.row(move(38, "double-edge", "normal", 120, 100, 15, "physical", "damage", drain=-33))
@@ -137,7 +170,7 @@ class MoveRowTest(unittest.TestCase):
     def test_exclusions(self):
         cases = [move(1, "seismic-toss", "fighting", None, 100, 20, "physical", "damage"),   # no fixed power
                  move(2, "solar-beam", "grass", 120, 100, 10, "special", "damage"),          # blocklist
-                 move(3, "recover", "normal", None, None, 20, "status", "heal"),             # category
+                 move(3, "fissure", "ground", None, 30, 5, "physical", "ohko"),              # category
                  move(4, "moonblast", "fairy", 95, 100, 15, "special", "damage", generation="generation-vi")]
         for m in cases:
             self.assertIsNone(self.row(m)[0], m["name"])
@@ -159,7 +192,7 @@ class EndToEndTest(unittest.TestCase):
                       past_values=[{"power": 95, "accuracy": None, "pp": None, "type": None,
                                     "version_group": named("black-2-white-2")}]),
                  move(92, "toxic", "poison", None, 90, 10, "status", "ailment", "poison"),
-                 move(94, "psychic", "psychic", 90, 100, 10, "special", "damage-lower"),
+                 move(94, "psychic", "psychic", 90, 100, 10, "special", "damage-lower", stats=[("special-defense", -1)], stat_chance=10),
                  move(76, "solar-beam", "grass", 120, 100, 10, "special", "damage")]
         self.db = {f"pokemon/{p['id']}": p for p in mons} | {f"move/{m['name']}": m for m in moves}
 
@@ -171,16 +204,38 @@ class EndToEndTest(unittest.TestCase):
         self.assertEqual("NORMAL", species[1]["primary_type"])        # Clefairy rewound
         self.assertEqual(95, next(m for m in moves if m["name"] == "thunderbolt")["power"])
         self.assertNotIn("solar-beam", [m["name"] for m in moves])
-        self.assertIn("psychic", report["stripped"])
 
-        sql = g.generate_sql(species, moves, learn, FRLG, "2026-01-01")
-        sqlite_sql = "\n".join(l for l in sql.splitlines() if not l.startswith("SELECT setval"))
         con = sqlite3.connect(":memory:")
-        con.executescript(V1_SCHEMA.read_text(encoding="utf-8"))
-        con.executescript(sqlite_sql)
+        for migration in ("V1__reference_data.sql", "V6__move_effects.sql"):
+            con.executescript((MIGRATIONS / migration).read_text(encoding="utf-8"))
+        con.executescript(self.for_sqlite(g.generate_sql(species, moves, learn, NOTHING_SEEDED, FRLG, "2026-01-01")))
         self.assertEqual(3, con.execute("SELECT COUNT(*) FROM pokemon_species").fetchone()[0])
         self.assertEqual(3, con.execute("SELECT COUNT(*) FROM moves").fetchone()[0])
         self.assertEqual(5, con.execute("SELECT COUNT(*) FROM learnable_move").fetchone()[0])
+
+    @staticmethod
+    def for_sqlite(sql):
+        return "\n".join(l for l in sql.splitlines() if not l.startswith("SELECT setval"))
+
+    def test_only_the_difference_is_generated(self):
+        species, moves, learn, _ = g.build_dataset(lambda path: self.db[path], 4, FRLG, 3)
+        psychic = next(m for m in moves if m["name"] == "psychic")
+        seeded = {"species": {1, 2, 4}, "learnable": {(1, 85, FRLG), (2, 85, FRLG), (2, 94, FRLG), (4, 94, FRLG)},
+                  "moves": {m["id"]: {k: v for k, v in m.items() if k != "effects"} for m in moves if m["name"] != "toxic"}}
+        sql = g.generate_sql(species, moves, learn, seeded, FRLG, "2026-01-01")
+        self.assertNotIn("INSERT INTO pokemon_species", sql)
+        self.assertEqual(1, sql.count("UPDATE moves"))                 # psychic has effects, thunderbolt has none
+        self.assertIn("(92, 'toxic'", sql)
+        self.assertIn("(1, 92, 'firered-leafgreen')", sql)
+        self.assertNotIn("(2, 94, 'firered-leafgreen')", sql)
+
+        seeded["moves"][psychic["id"]]["power"] = 1
+        with self.assertRaises(ValueError):                            # a changed base value must not pass silently
+            g.generate_sql(species, moves, learn, seeded, FRLG, "2026-01-01")
+
+    def test_committed_migrations_load_and_match(self):
+        seeded = g.load_seeded(MIGRATIONS, before=8)
+        self.assertEqual((150, 179), (len(seeded["species"]), len(seeded["moves"])))
 
     def test_quotes_in_names_are_escaped(self):
         self.assertEqual("'farfetch''d'", g.sql_value("farfetch'd"))
