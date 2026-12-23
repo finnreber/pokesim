@@ -247,4 +247,19 @@ class TeamApiIntegrationTest extends IntegrationTestBase {
                 .andExpect(jsonPath("$.items.length()").value(1));
         mvc.perform(get("/api/v1/teams?size=0").header(AUTH, bearer(token))).andExpect(status().isBadRequest());
     }
+
+    @Test @DisplayName("a member's ability: chosen, defaulted to the first, or refused when the species cannot have it")
+    void abilities() throws Exception {
+        String token = registerAndLogin();
+        String plain = member(59, 50, legalMoves(59, 1));   // Arcanine: Intimidate or Flash Fire
+        String chosen = plain.replaceFirst("\\{", "{\"ability\":\"FLASH_FIRE\",");
+        mvc.perform(post("/api/v1/teams").header(AUTH, bearer(token)).contentType(JSON).content(team("Dogs", plain, chosen)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.members[0].ability").value("INTIMIDATE"))
+                .andExpect(jsonPath("$.members[1].ability").value("FLASH_FIRE"));
+        mvc.perform(post("/api/v1/teams").header(AUTH, bearer(token)).contentType(JSON)
+                        .content(team("Cheat", chosen.replace("FLASH_FIRE", "LEVITATE"))))
+                .andExpect(status().is4xxClientError())
+                .andExpect(jsonPath("$.errors[0]").value("members[0]: arcanine cannot have the ability Levitate in this game"));
+    }
 }

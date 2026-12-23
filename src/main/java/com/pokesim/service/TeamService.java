@@ -9,6 +9,7 @@ import com.pokesim.api.dto.TeamResponse;
 import com.pokesim.api.error.ConflictException;
 import com.pokesim.api.error.InvalidTeamException;
 import com.pokesim.api.error.NotFoundException;
+import com.pokesim.engine.Ability;
 import com.pokesim.persistence.MoveEntity;
 import com.pokesim.persistence.MoveRepository;
 import com.pokesim.persistence.SpeciesEntity;
@@ -44,7 +45,7 @@ public class TeamService {
     }
 
     /** A member that has passed every legality check. */
-    private record ResolvedMember(SpeciesEntity species, int level, List<Integer> moveIds) { }
+    private record ResolvedMember(SpeciesEntity species, int level, Ability ability, List<Integer> moveIds) { }
 
     @Transactional
     public TeamResponse create(UUID ownerId, TeamRequest request) {
@@ -105,6 +106,9 @@ public class TeamService {
                 continue;
             }
             SpeciesEntity s = found.get();
+            if (member.ability() != null && !s.getAbilities().contains(member.ability())) {
+                errors.add(where + ": " + s.getName() + " cannot have the ability " + member.ability().label() + " in this game");
+            }
             Set<Integer> learnable = moves.findLearnable(s.getId(), DexService.VERSION_GROUP).stream()
                     .map(MoveEntity::getId).collect(Collectors.toSet());
             Set<Integer> seen = new HashSet<>();
@@ -115,7 +119,7 @@ public class TeamService {
                     errors.add(where + ": " + s.getName() + " cannot learn move " + moveId + " in this game");
                 }
             }
-            resolved.add(new ResolvedMember(s, member.level(), member.moveIds()));
+            resolved.add(new ResolvedMember(s, member.level(), member.ability(), member.moveIds()));
         }
         if (!errors.isEmpty()) throw new InvalidTeamException(errors);
         return resolved;
@@ -124,7 +128,7 @@ public class TeamService {
     private void addMembers(TeamEntity team, List<ResolvedMember> resolved) {
         for (int i = 0; i < resolved.size(); i++) {
             ResolvedMember m = resolved.get(i);
-            team.getMembers().add(new TeamMemberEntity(team, i, m.species(), m.level(), m.moveIds()));
+            team.getMembers().add(new TeamMemberEntity(team, i, m.species(), m.level(), m.ability(), m.moveIds()));
         }
     }
 
@@ -148,7 +152,7 @@ public class TeamService {
 
     private TeamResponse toResponse(TeamEntity team, Map<Integer, String> names) {
         List<MemberResponse> members = team.getMembers().stream()
-                .map(m -> new MemberResponse(m.getSpecies().getDexNumber(), m.getSpecies().getName(), m.getLevel(),
+                .map(m -> new MemberResponse(m.getSpecies().getDexNumber(), m.getSpecies().getName(), m.getLevel(), m.getAbility(),
                         m.getMoveIds().stream().map(id -> new MoveRef(id, names.get(id))).toList()))
                 .toList();
         return new TeamResponse(team.getId(), team.getName(), members, team.getCreatedAt(), team.getUpdatedAt());

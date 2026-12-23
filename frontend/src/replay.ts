@@ -29,7 +29,7 @@ export function applyEvent(field: Field, e: BattleEvent): Field {
       case 'CONFUSED': return { confused: true }
       case 'CONFUSION_ENDED': return { confused: false }
       case 'STATUS_INFLICTED': return { status: /afflicted: (\w+)/.exec(e.message)?.[1] ?? p.status }
-      case 'WOKE_UP': case 'THAWED': return { status: 'NONE' }
+      case 'WOKE_UP': case 'THAWED': case 'STATUS_CURED': return { status: 'NONE' }
       case 'FAINTED': return { currentHp: 0, fainted: true }
       default: return {}
     }

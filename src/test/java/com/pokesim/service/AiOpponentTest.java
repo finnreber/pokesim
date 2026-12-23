@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pokesim.config.LlmProperties;
+import com.pokesim.engine.Ability;
 import com.pokesim.engine.ActionKind;
 import com.pokesim.engine.Battle;
 import com.pokesim.engine.BattlePokemon;
@@ -76,7 +77,7 @@ class AiOpponentTest {
     }
 
     private static BattlePokemon pokemon(int dex, String name, PokemonType type, Move... moves) {
-        return BattlePokemon.create(new Species(dex, name, List.of(type), new StatBlock(50, 50, 50, 50, 50, 50)), 50, List.of(moves), RULES);
+        return BattlePokemon.create(new Species(dex, name, List.of(type), new StatBlock(50, 50, 50, 50, 50, 50)), 50, List.of(moves), Ability.NONE, RULES);
     }
 
     private static Battle battle(BattlePokemon player, BattlePokemon... aiTeam) {
@@ -186,5 +187,18 @@ class AiOpponentTest {
         ai("m").choose(battle(foe, pokemon(7, "squirtle", PokemonType.WATER, TACKLE, bite)), Side.P2);
         assertTrue(lastBody.contains("confused, stat stages {DEFENSE=-2}"), lastBody);
         assertTrue(lastBody.contains("30% chance: makes the target flinch"), lastBody);
+    }
+
+    @Test @DisplayName("rules: respects abilities: no Water Gun into Water Absorb, no switching out of Arena Trap")
+    void ruleAbilities() {
+        Species species = new Species(131, "lapras", List.of(PokemonType.FIRE), new StatBlock(50, 50, 50, 50, 50, 50));
+        BattlePokemon absorber = BattlePokemon.create(species, 50, List.of(SECRET), Ability.WATER_ABSORB, RULES);
+        assertEquals(new PendingAction(ActionKind.MOVE, 0), ai("").choose(battle(absorber, squirtle()), Side.P2).action());
+
+        BattlePokemon trapper = BattlePokemon.create(species, 50, List.of(SECRET), Ability.ARENA_TRAP, RULES);
+        content = "{\"choice\":3,\"comment\":\"\"}";   // switching would be option 3, but it is not offered
+        assertEquals("RULES", ai("m").choose(battle(trapper, squirtle(), pikachu()), Side.P2).source());
+        assertFalse(lastBody.contains("Switch to"));
+        assertTrue(lastBody.contains("ability Arena Trap"));
     }
 }

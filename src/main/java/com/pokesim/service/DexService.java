@@ -1,5 +1,6 @@
 package com.pokesim.service;
 
+import com.pokesim.api.dto.AbilityView;
 import com.pokesim.api.dto.BaseStatsDto;
 import com.pokesim.api.dto.MoveResponse;
 import com.pokesim.api.dto.PageResponse;
@@ -107,13 +108,17 @@ public class DexService {
                 : List.of(s.getPrimaryType().name(), s.getSecondaryType().name());
     }
 
+    private static List<AbilityView> abilities(SpeciesEntity s) {
+        return s.getAbilities().stream().map(AbilityView::of).toList();
+    }
+
     private SpeciesSummary summary(SpeciesEntity s) {
-        return new SpeciesSummary(s.getDexNumber(), s.getName(), typeNames(s));
+        return new SpeciesSummary(s.getDexNumber(), s.getName(), typeNames(s), abilities(s));
     }
 
     private SpeciesDetail detail(SpeciesEntity s) {
         return new SpeciesDetail(s.getDexNumber(), s.getName(), s.getGeneration(), typeNames(s),
-                new BaseStatsDto(s.getBaseHp(), s.getBaseAttack(), s.getBaseDefense(),
+                abilities(s), new BaseStatsDto(s.getBaseHp(), s.getBaseAttack(), s.getBaseDefense(),
                         s.getBaseSpAttack(), s.getBaseSpDefense(), s.getBaseSpeed()));
     }
 

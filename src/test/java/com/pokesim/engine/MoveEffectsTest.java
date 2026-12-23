@@ -190,10 +190,11 @@ class MoveEffectsTest {
         ObjectNode saved = json.valueToTree(BattleSnapshots.capture(battle(fast(TACKLE), slow(TACKLE))));
         for (String side : List.of("p1", "p2")) {
             ObjectNode pokemon = (ObjectNode) saved.at("/" + side + "/team/0");
-            pokemon.remove(List.of("stages", "confusionTurns"));
+            pokemon.remove(List.of("stages", "confusionTurns", "ownAbility", "ability", "entered", "fired"));
             ((ObjectNode) pokemon.at("/moves/0")).remove("effects");
         }
         Battle restored = BattleSnapshots.restore(json.treeToValue(saved, BattleSnapshot.class));
+        assertEquals(Ability.NONE, restored.side(Side.P1).active().ability());
         assertEquals(2, count(turn(restored, 15, 15, 15, 15), EventType.DAMAGE));
     }
 

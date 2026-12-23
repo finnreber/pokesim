@@ -39,7 +39,7 @@ class BattleFuzzTest {
         List<StatChange> changes = List.of(new StatChange(stats[r.nextInt(stats.length)], 1 + r.nextInt(2)),
                 new StatChange(stats[r.nextInt(stats.length)], -1 - r.nextInt(2)));
         return new MoveEffects(changes, r.nextBoolean(), chance, r.nextInt(3) == 0 ? chance : 0, r.nextInt(3) == 0 ? chance : 0,
-                r.nextInt(3), r.nextInt(3) * 25, r.nextInt(3) * 25);
+                r.nextInt(3), r.nextInt(3) * 25, r.nextInt(3) * 25, r.nextBoolean());
     }
 
     private BattleSide randomSide(Side id, Random r) {
@@ -49,7 +49,8 @@ class BattleFuzzTest {
             List<Move> moves = new ArrayList<>(List.of(randomMove(r, true)));
             for (int m = r.nextInt(4); m > 0; m--) moves.add(randomMove(r, false));
             PokemonType t = TYPES[r.nextInt(TYPES.length)];
-            team.add(mon("M" + i, t, 1 + r.nextInt(150), 20 + r.nextInt(180), moves.toArray(new Move[0])));
+            BattlePokemon plain = mon("M" + i, t, 1 + r.nextInt(150), 20 + r.nextInt(180), moves.toArray(new Move[0]));
+            team.add(new BattlePokemon(plain.species(), plain.level(), plain.stats(), moves, Ability.values()[r.nextInt(Ability.values().length)]));
         }
         return new BattleSide(id, team);
     }
@@ -58,7 +59,7 @@ class BattleFuzzTest {
         BattleSide s = b.side(side);
         List<Integer> alive = new ArrayList<>();
         for (int i = 0; i < s.team().size(); i++) if (!s.team().get(i).isFainted() && i != s.activeIndex()) alive.add(i);
-        if (!alive.isEmpty() && r.nextInt(8) == 0) return new Action.Switch(alive.get(r.nextInt(alive.size())));
+        if (!alive.isEmpty() && !BattleEngine.isTrapped(b, side) && r.nextInt(8) == 0) return new Action.Switch(alive.get(r.nextInt(alive.size())));
         BattlePokemon active = s.active();
         List<Integer> usable = new ArrayList<>();
         for (int i = 0; i < active.moves().size(); i++) if (active.moves().get(i).pp() > 0) usable.add(i);
@@ -103,6 +104,7 @@ class BattleFuzzTest {
             Random choices = new Random(seed);
             Battle b = new Battle(randomSide(Side.P1, choices), randomSide(Side.P2, choices));
             BattleEngine engine = new BattleEngine(rules, new JavaRandomSource(seed));
+            engine.begin(b);
             int guard = 0;
             while (b.status() != BattleStatus.FINISHED) {
                 assertTrue(++guard < 2000, "battle did not finish, seed " + seed);
@@ -127,6 +129,8 @@ class BattleFuzzTest {
             Battle plain = new Battle(randomSide(Side.P1, c1), randomSide(Side.P2, c1));
             Battle snapped = new Battle(randomSide(Side.P1, c2), randomSide(Side.P2, c2));
             BattleEngine e1 = new BattleEngine(rules, new JavaRandomSource(seed)), e2 = new BattleEngine(rules, new JavaRandomSource(seed));
+            e1.begin(plain);
+            e2.begin(snapped);
             int guard = 0;
             while (plain.status() != BattleStatus.FINISHED && ++guard < 2000) {
                 if (plain.status() == BattleStatus.AWAITING_REPLACEMENT) {

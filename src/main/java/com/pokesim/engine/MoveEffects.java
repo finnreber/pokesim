@@ -9,8 +9,14 @@ import java.util.stream.Collectors;
  * the database and in saved battles; a field that is missing there means "no such effect", so new ones can be added freely.
  */
 public record MoveEffects(List<StatChange> statChanges, boolean onUser, int statChance, int confusionChance, int flinchChance,
-                          int critStage, int drainPercent, int healPercent) {
-    public static final MoveEffects NONE = new MoveEffects(null, false, 0, 0, 0, 0, 0, 0);
+                          int critStage, int drainPercent, int healPercent, boolean contact) {
+    public static final MoveEffects NONE = new MoveEffects(null, false, 0, 0, 0, 0, 0, 0, false);
+
+    /** An effect of a move that does not touch its target. */
+    public MoveEffects(List<StatChange> statChanges, boolean onUser, int statChance, int confusionChance, int flinchChance,
+                       int critStage, int drainPercent, int healPercent) {
+        this(statChanges, onUser, statChance, confusionChance, flinchChance, critStage, drainPercent, healPercent, false);
+    }
 
     public MoveEffects {
         statChanges = statChanges == null ? List.of() : List.copyOf(statChanges);

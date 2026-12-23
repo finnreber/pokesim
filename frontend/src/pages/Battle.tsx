@@ -19,6 +19,7 @@ export function BattlePage({ id }: { id: string }) {
   const advance = async (next: Battle, events: BattleEvent[]) => {
     epoch.current++
     seen.current += events.length
+    if (!stage.field && next.opponent) return load()   // someone just joined: show everything from the start
     if (events.length && stage.field) { if (!(await stage.play(stage.field, events))) return }
     if (next.opponent) stage.show(fieldOf(next))
     setBattle(next)
@@ -131,7 +132,7 @@ export function BattlePage({ id }: { id: string }) {
             )}
             <div className="bench" role="group" aria-label="Switch Pokémon">
               {battle.you.team.map((p, i) => (
-                <button key={i} disabled={!canAct || p.fainted || i === battle.you.activeIndex} style={typeColor(p.types[0])} onClick={() => act('SWITCH', i)}
+                <button key={i} disabled={!canAct || p.fainted || i === battle.you.activeIndex || (battle.trapped && !mustReplace)} style={typeColor(p.types[0])} onClick={() => act('SWITCH', i)}
                   aria-label={`Switch to ${pretty(p.species)}, ${p.currentHp} of ${p.maxHp} HP`}>
                   <Sprite dex={p.dexNumber} name={p.species} />
                   <span>{pretty(p.species)}</span>
@@ -139,6 +140,9 @@ export function BattlePage({ id }: { id: string }) {
                 </button>
               ))}
             </div>
+            {battle.trapped && !mustReplace && battle.you.team.length > 1 && (
+              <p className="hint">{pretty(battle.opponent.team[battle.opponent.activeIndex].ability.name)} keeps {pretty(active.species)} from switching out.</p>
+            )}
             <button className="quiet" disabled={sending || stage.playing} onClick={forfeit}>Give up</button>
           </div>
         )}

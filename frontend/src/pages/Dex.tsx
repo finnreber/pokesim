@@ -50,6 +50,9 @@ function Entry({ dex }: { dex: number }) {
         <div>
           <h1>{pretty(s.name)}</h1>
           <p>{s.types.map((t) => <TypeTag key={t} type={t} />)}</p>
+          <ul className="abilities">
+            {s.abilities.map((a) => <li key={a.name}><strong>{pretty(a.name)}</strong> {a.description}</li>)}
+          </ul>
           <dl className="stats">
             {STATS.map(([key, label]) => (
               <div key={key}>

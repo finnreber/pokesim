@@ -47,7 +47,7 @@ function Plate({ p, name, showHp }: { p: Pokemon; name: string; showHp: boolean 
   const changes = Object.entries(p.stages).filter(([, stage]) => stage !== 0)
   return (
     <div className="plate">
-      <div className="plate-owner">{name}</div>
+      <div className="plate-owner"><span>{name}</span>{p.ability.name !== 'NONE' && <span title={p.ability.description}>{pretty(p.ability.name)}</span>}</div>
       <div className="plate-name"><strong>{pretty(p.species)}</strong> <span>Lv {p.level}</span></div>
       <div className="hp" role="meter" aria-label={`${pretty(p.species)} HP`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}
         data-level={percent > 50 ? 'high' : percent > 20 ? 'mid' : 'low'}>
