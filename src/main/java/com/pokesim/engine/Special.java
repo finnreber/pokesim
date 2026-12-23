@@ -9,6 +9,8 @@ public enum Special {
     PREVENT_ESCAPE("keeps the target from switching out"),
     TRAP("traps and hurts the target for 2 to 5 turns"),
     FREE_USER("frees the user from Leech Seed and trapping moves"),
+    COUNTER("returns twice the damage of the physical attack it took this turn"),
+    MIRROR_COAT("returns twice the damage of the special attack it took this turn"),
     WEATHER_HEAL("heals more in sun, less in other weather");
 
     private final String description;
@@ -16,5 +18,5 @@ public enum Special {
     Special(String description) { this.description = description; }
     String description() { return description; }
     /** For moves that do nothing else; an attack always targets the foe. */
-    boolean targetsFoe() { return this == LEECH_SEED || this == PREVENT_ESCAPE; }
+    boolean targetsFoe() { return this == LEECH_SEED || this == PREVENT_ESCAPE || this == COUNTER || this == MIRROR_COAT; }
 }

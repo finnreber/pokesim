@@ -38,6 +38,25 @@ public enum Weather {
         return move.accuracy();
     }
 
+    /** Weather Ball takes the type of the weather and doubles in power. */
+    public Move adapt(Move move) {
+        if (this == NONE || !move.name().equals("weather-ball")) return move;
+        PokemonType type = type();
+        return new Move(move.name(), type, move.power() * 2, move.accuracy(), move.pp(), move.priority(), move.ailment(), move.ailmentChance(),
+                move.recoilDivisor(), move.effects());
+    }
+
+    /** What it turns Castform and Weather Ball into. */
+    PokemonType type() {
+        return switch (this) {
+            case NONE -> PokemonType.NORMAL;
+            case RAIN -> PokemonType.WATER;
+            case SUN -> PokemonType.FIRE;
+            case SANDSTORM -> PokemonType.ROCK;
+            case HAIL -> PokemonType.ICE;
+        };
+    }
+
     public boolean skipsCharge(Move move) { return this == SUN && move.name().equals("solar-beam"); }
 
     /** What Moonlight, Synthesis and Morning Sun restore. */

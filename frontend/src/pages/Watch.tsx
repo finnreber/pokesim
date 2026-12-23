@@ -29,7 +29,7 @@ export function Watch({ loggedIn }: { loggedIn: boolean }) {
     <>
       <div className="intro">
         <h1>Build a team. Beat the AI.</h1>
-        <p>Turn-based battles with FireRed rules and Kanto Pokémon. Here are two random teams fighting it out right now.</p>
+        <p>Turn-based battles with FireRed rules and Pokémon from Kanto, Johto and Hoenn. Here are two random teams fighting it out right now.</p>
         <a className="button" href={loggedIn ? '#/battle' : '#/login'}>{loggedIn ? 'Start a battle' : 'Create an account'}</a>
       </div>
       <ErrorText>{error}</ErrorText>

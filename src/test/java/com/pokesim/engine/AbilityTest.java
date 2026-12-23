@@ -260,4 +260,117 @@ class AbilityTest {
         ObjectMapper json = new ObjectMapper();
         assertEquals(saved, json.readValue(json.writeValueAsString(saved), BattleSnapshot.class));
     }
+
+    // ---------------------------------------------------------------- Johto and Hoenn
+
+    private static BattlePokemon named(String name, Ability ability, int speed, Move... moves) {
+        BattlePokemon p = mon(name, PokemonType.NORMAL, speed, moves);
+        return new BattlePokemon(p.species(), p.level(), p.stats(), List.of(moves), ability, Item.NONE);
+    }
+
+    @Test @DisplayName("Wonder Guard lets only super effective attacks and Struggle through, and Shedinja has 1 HP")
+    void wonderGuard() {
+        BattlePokemon shedinja = with(Ability.WONDER_GUARD, PokemonType.GHOST, 50, SPLASH);
+        assertEquals(1, count(turn(battle(foe(SURF), shedinja)), EventType.NO_EFFECT));
+        Move bite = attack("bite", PokemonType.DARK, null);
+        assertTrue(damage(foe(bite), shedinja, bite) > 0);
+        assertTrue(damage(foe(bite), shedinja, Move.struggle()) > 0);
+        assertEquals(1, rules.computeStats(new StatBlock(1, 90, 45, 30, 30, 40), 100).hp());
+    }
+
+    @Test @DisplayName("Truant acts every other turn, and resting after Hyper Beam counts")
+    void truant() {
+        BattlePokemon slaking = with(Ability.TRUANT, SPLASH);
+        Battle b = battle(foe(SPLASH), slaking);
+        for (int used : new int[] {2, 1, 2, 1}) assertEquals(used, count(turn(b), EventType.MOVE_USED));
+
+        Move beam = attack("hyper-beam", PokemonType.NORMAL, new MoveEffects(null, false, 0, 0, 0, 0, 0, 0, false, null, true, false, false));
+        Battle c = battle(foe(SPLASH), with(Ability.TRUANT, beam));
+        turn(c, 15, 15);
+        assertEquals(1, count(turn(c), EventType.CANT_MOVE));
+        assertEquals(1, count(turn(c, 15, 15), EventType.DAMAGE));
+    }
+
+    @Test @DisplayName("Huge Power, Hustle and Marvel Scale")
+    void stats() {
+        BattlePokemon foe = foe(SPLASH);
+        assertEquals(19, damage(with(Ability.NONE, PokemonType.PSYCHIC, 50, TOUCH), foe, TOUCH));
+        assertEquals(37, damage(with(Ability.HUGE_POWER, PokemonType.PSYCHIC, 50, TOUCH), foe, TOUCH));
+        assertEquals(28, damage(with(Ability.HUSTLE, PokemonType.PSYCHIC, 50, TOUCH), foe, TOUCH));
+        assertEquals(1, count(turn(battle(with(Ability.HUSTLE, TOUCH), foe(SPLASH)), 80), EventType.MISSED));
+        assertEquals(1, count(turn(battle(with(Ability.HUSTLE, SURF), foe(SPLASH)), 15, 15), EventType.DAMAGE));   // special: no draw
+        BattlePokemon milotic = with(Ability.MARVEL_SCALE, SPLASH);
+        int before = damage(foe(TOUCH), milotic, TOUCH);
+        milotic.setStatus(StatusCondition.BURN);
+        assertTrue(damage(foe(TOUCH), milotic, TOUCH) < before);
+    }
+
+    @Test @DisplayName("Speed Boost every turn; Rough Skin hurts whoever touches it, once, even if that is fatal")
+    void speedBoostAndRoughSkin() {
+        BattlePokemon ninjask = with(Ability.SPEED_BOOST, PokemonType.BUG, 60, SPLASH);
+        Battle b = battle(foe(SPLASH), ninjask);
+        for (int i = 0; i < 8; i++) turn(b);
+        assertEquals(6, ninjask.stage(Stat.SPEED));
+
+        BattlePokemon attacker = foe(TOUCH);
+        turn(battle(attacker, with(Ability.ROUGH_SKIN, SPLASH)), 15, 15);
+        assertEquals(200 - 12, attacker.currentHp());
+        BattlePokemon drainer = foe(new Move("leech-life", PokemonType.BUG, 40, 100, 9, 0, StatusCondition.NONE, 0, 4,
+                new MoveEffects(null, false, 0, 0, 0, 0, 50, 0, true)));
+        drainer.takeDamage(195);
+        assertEquals(1, count(turn(battle(drainer, with(Ability.ROUGH_SKIN, SPLASH)), 15, 15), EventType.FAINTED));
+        assertTrue(drainer.isFainted());   // draining must not bring it back
+    }
+
+    @Test @DisplayName("Drizzle's rain stays until something replaces it, and Rain Dish heals in it")
+    void lastingWeather() {
+        BattlePokemon kyogre = with(Ability.DRIZZLE, SPLASH), ludicolo = with(Ability.RAIN_DISH, PokemonType.WATER, 100, SPLASH,
+                new Move("sunny-day", PokemonType.FIRE, 0, null, 5, 0, StatusCondition.NONE, 0, 0, MoveEffects.only(0, 0, Weather.SUN, null)));
+        ludicolo.takeDamage(100);
+        Battle b = battle(ludicolo, kyogre);
+        assertEquals(1, count(new BattleEngine(rules, new ScriptedRandom()).begin(b), EventType.WEATHER));
+        for (int i = 0; i < 7; i++) turn(b);
+        assertEquals(Weather.RAIN, b.weather());
+        assertEquals(100 + 7 * 12, ludicolo.currentHp());
+        new BattleEngine(rules, new ScriptedRandom()).resolveTurn(b, move(1), move(0));
+        assertEquals(Weather.SUN, b.weather());
+        assertEquals(4, b.weatherTurns());
+    }
+
+    @Test @DisplayName("Castform follows the weather, with Weather Ball; Kecleon follows the move; both revert on leaving")
+    void changingTypes() {
+        Move ball = Move.damaging("weather-ball", PokemonType.NORMAL, 50, 100, 10);
+        assertTrue(ball.describe().contains("in weather"));
+        BattlePokemon castform = named("castform", Ability.FORECAST, 50, ball), groudon = with(Ability.DROUGHT, PokemonType.GRASS, 100, SPLASH);
+        Battle b = battle(groudon, castform);
+        new BattleEngine(rules, new ScriptedRandom()).begin(b);
+        List<BattleEvent> events = turn(b, 15, 15);
+        assertEquals(List.of(PokemonType.FIRE), castform.types());
+        assertEquals(1, count(events, EventType.SUPER_EFFECTIVE));
+        BattleSnapshot saved = BattleSnapshots.capture(b);
+        BattlePokemon loaded = BattleSnapshots.restore(saved).side(Side.P2).active();
+        assertEquals(List.of(PokemonType.FIRE), loaded.types());
+        loaded.leaveBattle();
+        assertEquals(List.of(PokemonType.NORMAL), loaded.types());
+
+        BattlePokemon kecleon = with(Ability.COLOR_CHANGE, SPLASH);
+        turn(battle(foe(SURF), kecleon), 15, 15);
+        assertEquals(List.of(PokemonType.WATER), kecleon.types());
+    }
+
+    @Test @DisplayName("Counter and Mirror Coat return twice the damage of the right kind, and Shadow Tag traps everyone")
+    void wobbuffet() {
+        Move counter = new Move("counter", PokemonType.FIGHTING, 0, 100, 20, -5, StatusCondition.NONE, 0, 0, MoveEffects.only(0, 0, null, Special.COUNTER));
+        Move mirrorCoat = new Move("mirror-coat", PokemonType.PSYCHIC, 0, 100, 20, -5, StatusCondition.NONE, 0, 0, MoveEffects.only(0, 0, null, Special.MIRROR_COAT));
+        BattlePokemon attacker = foe(TOUCH), wobbuffet = with(Ability.SHADOW_TAG, counter);
+        Battle b = battle(List.of(attacker, foe(SPLASH)), List.of(wobbuffet));
+        turn(b, 15, 15);
+        assertEquals(2 * (200 - wobbuffet.currentHp()), 200 - attacker.currentHp());
+        assertTrue(BattleEngine.isTrapped(b, Side.P1));
+        assertEquals(1, count(turn(battle(foe(TOUCH), with(Ability.NONE, mirrorCoat)), 15, 15), EventType.FAILED));
+        BattlePokemon caster = foe(SURF), mirror = with(Ability.NONE, mirrorCoat);
+        turn(battle(caster, mirror), 15, 15);
+        assertEquals(2 * (200 - mirror.currentHp()), 200 - caster.currentHp());
+        assertEquals(1, count(turn(battle(with(Ability.NONE, PokemonType.GHOST, 100, SURF), with(Ability.NONE, counter)), 15, 15), EventType.FAILED));
+    }
 }

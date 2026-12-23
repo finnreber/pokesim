@@ -272,7 +272,7 @@ class FieldEffectTest {
     @Test @DisplayName("everything survives saving, and battles saved before still load")
     void snapshots() throws Exception {
         BattlePokemon p = slow(SPLASH);
-        p.setConditions(new Conditions(7, true, 3, "wrap", true, 2));
+        p.setConditions(new Conditions(7, true, 3, "wrap", true, 2, PokemonType.FIRE, true));
         Battle b = battle(fast(RAIN), p);
         turn(b);
         ObjectMapper json = new ObjectMapper();

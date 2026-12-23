@@ -2,6 +2,7 @@ package com.pokesim.api.dto;
 
 import com.pokesim.engine.Conditions;
 import com.pokesim.engine.PokemonSnapshot;
+import com.pokesim.engine.PokemonType;
 import com.pokesim.engine.Stat;
 import java.util.ArrayList;
 import java.util.List;
@@ -16,10 +17,15 @@ public record PokemonView(int dexNumber, String species, List<String> types, int
                           boolean fainted, Map<Stat, Integer> stages, boolean confused, AbilityView ability,
                           ItemView item, boolean hidden, List<String> conditions, List<MoveView> moves) {
     public static PokemonView of(PokemonSnapshot p, boolean own) {
-        return new PokemonView(p.dexNumber(), p.name(), p.types().stream().map(Enum::name).toList(), p.level(), p.currentHp(),
+        return new PokemonView(p.dexNumber(), p.name(), types(p).stream().map(Enum::name).toList(), p.level(), p.currentHp(),
                 p.stats().hp(), p.status().name(), p.currentHp() <= 0, p.stages(), p.confusionTurns() > 0, AbilityView.of(p.ability()),
                 own ? ItemView.of(p.item()) : null, p.outOfReach(), conditions(p.conditions()),
                 own ? p.moves().stream().map(m -> new MoveView(m.name(), m.type().name(), m.power(), m.pp(), m.maxPp(), m.describe())).toList() : null);
+    }
+
+    private static List<PokemonType> types(PokemonSnapshot p) {
+        PokemonType changed = p.conditions().changedType();
+        return changed == null ? p.types() : List.of(changed);
     }
 
     private static List<String> conditions(Conditions c) {

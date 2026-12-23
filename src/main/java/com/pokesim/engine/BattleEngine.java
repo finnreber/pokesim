@@ -73,6 +73,7 @@ public final class BattleEngine {
             BattlePokemon p = battle.side(s).active();
             p.setFlinched(false);
             p.setGuard(null);
+            p.rememberHit(0, null);
             if (!p.isFainted()) p.hooks().forEach(h -> h.onTurnEnd(new Context(battle, s, h, events)));
         }
         applyLeechSeed(battle, events);
@@ -256,6 +257,22 @@ public final class BattleEngine {
             changeStats(side, self(), List.of(new StatChange(stat, 1)), false, events);
         }
 
+        @Override public Weather weather() { return battle.activeWeather(); }
+
+        @Override public void startWeather(Weather weather) {
+            if (battle.weather() == weather && battle.weatherTurns() == 0) return;
+            announce();
+            battle.setWeather(weather, 0);
+            events.add(new BattleEvent(EventType.WEATHER, null, weather.start(), weather.ordinal()));
+        }
+
+        @Override public void changeSelfType(PokemonType type) {
+            self().setConditions(self().conditions().withType(type));
+            events.add(new BattleEvent(EventType.TYPE_CHANGED, side, self().name() + " became " + type + " type!", 0));
+        }
+
+        @Override public void hurtFoe(int amount) { hurtUser(side.opponent(), foe(), amount, " was hurt!", events); }
+
         @Override public void useUp() {
             announce();
             self().setItem(Item.NONE);
@@ -290,6 +307,7 @@ public final class BattleEngine {
 
         if (user.isRecharging()) {
             user.commitTo(null, false);
+            user.setConditions(user.conditions().withLoafing(false));   // Truant counts this as its rest
             events.add(new BattleEvent(EventType.CANT_MOVE, side, side + "'s " + user.name() + " must rest!", 0));
             return;
         }
@@ -300,9 +318,10 @@ public final class BattleEngine {
         }
 
         MoveSlot slot = pick(user, index);
-        Move move = slot == null ? Move.struggle() : slot.move();
+        Move move = battle.activeWeather().adapt(slot == null ? Move.struggle() : slot.move());
         boolean secondTurn = user.committedMove() != null;
         user.commitTo(null, false);
+        if (user.ability().loafs()) user.setConditions(user.conditions().withLoafing(true));
         if (slot != null && user.hooks().stream().anyMatch(BattleHooks::locksMove)) user.setChoiceMove(index);
         if (slot != null && !secondTurn) slot.usePp(move.targetsFoe() ? target.ability().foePpCost() : 1);
         events.add(new BattleEvent(EventType.MOVE_USED, side, side + "'s " + user.name() + " used " + move.name() + "!", 0));
@@ -358,9 +377,14 @@ public final class BattleEngine {
                 : new BattleEvent(EventType.FAILED, side, "But it failed!", 0));
     }
 
-    /** Checked in this order: sleep or freeze, flinching, confusion, paralysis. */
+    /** Checked in this order: sleep or freeze, Truant, flinching, confusion, paralysis. */
     private boolean canAct(BattlePokemon user, Side side, List<BattleEvent> events) {
         if (!awake(user, side, events)) return false;
+        if (user.conditions().loafing()) {
+            user.setConditions(user.conditions().withLoafing(false));
+            events.add(new BattleEvent(EventType.CANT_MOVE, side, side + "'s " + user.name() + " is loafing around!", 0));
+            return false;
+        }
         if (user.hasFlinched()) {
             events.add(new BattleEvent(EventType.CANT_MOVE, side, side + "'s " + user.name() + " flinched!", 0));
             return false;
@@ -420,7 +444,7 @@ public final class BattleEngine {
         if (accuracy == null) return true;
         int stage = Math.clamp(user.stage(Stat.ACCURACY) - target.stage(Stat.EVASION), -BattlePokemon.MAX_STAGE, BattlePokemon.MAX_STAGE);
         int chance = accuracy * rules.accuracyStagePercent(stage) / 100;
-        for (BattleHooks h : user.hooks()) chance = chance * h.accuracyPercent() / 100;
+        for (BattleHooks h : user.hooks()) chance = chance * h.accuracyPercent(rules.categoryOf(move)) / 100;
         for (BattleHooks h : target.hooks()) chance = chance * h.foeAccuracyPercent(battle.activeWeather()) / 100;
         return chance >= 100 || rng.nextInt(100) < chance;
     }
@@ -434,7 +458,7 @@ public final class BattleEngine {
         }
         MoveEffects effects = move.effects();
         int hits = effects.minHits() == effects.maxHits() ? Math.max(1, effects.maxHits()) : rules.hits(rng.nextInt(8));
-        int landed = 0, total = 0;
+        int landed = 0, total = 0, hpBefore = target.currentHp();
         while (landed < hits && !target.isFainted() && !user.isFainted() && user.status() != StatusCondition.SLEEP) {
             total += strike(battle, userSide, user, target, move, effectiveness, events);
             landed++;
@@ -443,10 +467,13 @@ public final class BattleEngine {
         int dealt = total;
         if (dealt > 0) {
             if (!user.isFainted()) user.hooks().forEach(h -> h.onDamageDealt(new Context(battle, userSide, h, events), dealt));
+            if (target.currentHp() < hpBefore && !target.isFainted()) {
+                target.ability().onHit(new Context(battle, targetSide, target.ability(), events), move);
+            }
             if (effects.special() == Special.TRAP) trap(targetSide, target, move, events);
             if (effects.special() == Special.FREE_USER && !user.isFainted()) free(userSide, user, events);
         }
-        if (effects.drainPercent() > 0 && dealt > 0) {
+        if (effects.drainPercent() > 0 && dealt > 0 && !user.isFainted()) {
             int drained = Math.max(1, dealt * effects.drainPercent() / 100);
             if (!target.ability().hurtsDrainers()) {
                 heal(userSide, user, drained, events);
@@ -456,7 +483,7 @@ public final class BattleEngine {
             }
         }
         boolean struggling = move.type() == PokemonType.TYPELESS;   // its recoil cannot be avoided
-        if (move.recoilDivisor() > 0 && dealt > 0 && (struggling || !user.ability().blocksRecoil())) {
+        if (move.recoilDivisor() > 0 && dealt > 0 && !user.isFainted() && (struggling || !user.ability().blocksRecoil())) {
             hurtUser(userSide, user, Math.max(1, dealt / move.recoilDivisor()), " is hit with recoil!", events);
         }
     }
@@ -482,6 +509,7 @@ public final class BattleEngine {
         boolean hungOn = !endured && damage >= target.currentHp() && happens(survive);
         int dealt = target.takeDamage(endured || hungOn ? target.currentHp() - 1 : damage);
 
+        target.rememberHit(dealt, rules.categoryOf(move));
         events.add(new BattleEvent(EventType.DAMAGE, targetSide, target.name() + " lost " + dealt + " HP.", dealt));
         describeHit(targetSide, crit, effectiveness, events);
         if (endured) events.add(new BattleEvent(EventType.PROTECTED, targetSide, target.name() + " endured the hit!", 0));
@@ -578,7 +606,9 @@ public final class BattleEngine {
             events.add(new BattleEvent(EventType.WEATHER, null, effects.weather().start(), effects.weather().ordinal()));
             worked = true;
         }
-        if (effects.special() != null) worked |= applySpecial(userSide, user, target, effects.special(), events);
+        if (effects.special() == Special.COUNTER || effects.special() == Special.MIRROR_COAT) {
+            worked = counter(targetSide, user, target, move, events);
+        } else if (effects.special() != null) worked |= applySpecial(userSide, user, target, effects.special(), events);
         if (!effects.statChanges().isEmpty()) {
             worked |= changeStats(effects.onUser() ? userSide : targetSide, effects.onUser() ? user : target, effects.statChanges(),
                     !effects.onUser(), events);
@@ -592,6 +622,16 @@ public final class BattleEngine {
             worked = true;
         }
         if (!worked) events.add(new BattleEvent(EventType.FAILED, targetSide, "But it failed!", 0));
+    }
+
+    private boolean counter(Side targetSide, BattlePokemon user, BattlePokemon target, Move move, List<BattleEvent> events) {
+        int taken = user.hitTaken(move.effects().special() == Special.COUNTER ? MoveCategory.PHYSICAL : MoveCategory.SPECIAL);
+        if (taken == 0 || calculator.effectiveness(move, target) == 0) return false;
+        int most = target.guard() == Special.ENDURE ? target.currentHp() - 1 : target.currentHp();
+        int dealt = target.takeDamage(Math.min(most, taken * 2));
+        events.add(new BattleEvent(EventType.DAMAGE, targetSide, target.name() + " lost " + dealt + " HP.", dealt));
+        if (target.isFainted()) events.add(faintEvent(targetSide, target));
+        return true;
     }
 
     private boolean applySpecial(Side userSide, BattlePokemon user, BattlePokemon target, Special special, List<BattleEvent> events) {
@@ -690,12 +730,12 @@ public final class BattleEngine {
 
     private void applyWeather(Battle battle, List<BattleEvent> events) {
         if (battle.weather() == Weather.NONE) return;
-        if (battle.weatherTurns() <= 1) {
+        if (battle.weatherTurns() == 1) {
             events.add(new BattleEvent(EventType.WEATHER, null, battle.weather().end(), Weather.NONE.ordinal()));
             battle.setWeather(Weather.NONE, 0);
             return;
         }
-        battle.setWeather(battle.weather(), battle.weatherTurns() - 1);
+        battle.setWeather(battle.weather(), Math.max(0, battle.weatherTurns() - 1));   // 0: an ability made it, it stays
         Weather weather = battle.activeWeather();
         for (Side s : affected(battle, weather::hurts)) {
             BattlePokemon p = battle.side(s).active();

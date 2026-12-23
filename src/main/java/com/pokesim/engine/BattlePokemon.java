@@ -39,6 +39,9 @@ public final class BattlePokemon {
     private Conditions conditions = Conditions.NONE;
     /** PROTECT or ENDURE until the end of the turn, else null. Never saved, like flinching. */
     private Special guard;
+    /** The last hit it took this turn, for Counter and Mirror Coat. Never saved. */
+    private int hitTaken;
+    private MoveCategory hitCategory;
 
     public BattlePokemon(Species species, int level, StatBlock stats, List<Move> moves) {
         this(species, level, stats, moves, Ability.NONE, Item.NONE);
@@ -64,7 +67,7 @@ public final class BattlePokemon {
 
     public Species species() { return species; }
     public String name() { return species.name(); }
-    public List<PokemonType> types() { return species.types(); }
+    public List<PokemonType> types() { return conditions.changedType() == null ? species.types() : List.of(conditions.changedType()); }
     public int level() { return level; }
     public StatBlock stats() { return stats; }
     public List<MoveSlot> moves() { return moves; }
@@ -92,6 +95,11 @@ public final class BattlePokemon {
     public boolean hasSubstitute() { return conditions.substituteHp() > 0; }
     Special guard() { return guard; }
     void setGuard(Special guard) { this.guard = guard; }
+    int hitTaken(MoveCategory category) { return hitCategory == category ? hitTaken : 0; }
+    void rememberHit(int damage, MoveCategory category) {
+        this.hitTaken = damage;
+        this.hitCategory = category;
+    }
     boolean hasEntered() { return entered; }
     boolean isFired() { return fired; }
 
@@ -148,6 +156,7 @@ public final class BattlePokemon {
         choiceMove = null;
         conditions = Conditions.NONE;
         guard = null;
+        rememberHit(0, null);
         stages.clear();
         confusionTurns = 0;
         flinched = false;

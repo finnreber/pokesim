@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { api, type BaseStats, type Move, type SpeciesDetail } from '../api'
 import { pretty } from '../replay'
-import { allSpecies, ErrorText, Sprite, typeColor, TypeFilter, TypeTag, useLoad } from '../ui'
+import { allSpecies, ErrorText, inRegion, RegionFilter, Sprite, typeColor, TypeFilter, TypeTag, useLoad } from '../ui'
 import { MoveTable } from './Moves'
 
 const STATS: [keyof BaseStats, string][] = [['hp', 'HP'], ['attack', 'Attack'], ['defense', 'Defense'],
@@ -11,17 +11,19 @@ export function Dex({ dex }: { dex: number | null }) {
   const { data, error } = useLoad(allSpecies)
   const [name, setName] = useState('')
   const [type, setType] = useState('')
+  const [region, setRegion] = useState('')
   if (dex) return <Entry dex={dex} />
-  const shown = data?.filter((s) => (!type || s.types.includes(type)) && pretty(s.name).toLowerCase().includes(name.trim().toLowerCase()))
+  const shown = data?.filter((s) => inRegion(s.dexNumber, region) && (!type || s.types.includes(type)) && pretty(s.name).toLowerCase().includes(name.trim().toLowerCase()))
   return (
     <>
       <h1>Pokédex</h1>
       <div className="controls">
         <label>Name <input type="search" value={name} onChange={(e) => setName(e.target.value)} /></label>
+        <RegionFilter value={region} onChange={setRegion} />
         <TypeFilter value={type} onChange={setType} />
       </div>
       <ErrorText>{error}</ErrorText>
-      {shown?.length === 0 && <p>No Pokémon match. Try another name or type.</p>}
+      {shown?.length === 0 && <p>No Pokémon match. Try another name, region or type.</p>}
       <ul className="dex">
         {shown?.map((s) => (
           <li key={s.dexNumber}>

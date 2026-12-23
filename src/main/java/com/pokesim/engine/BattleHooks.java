@@ -19,12 +19,16 @@ interface BattleHooks {
     default boolean blocksSecondaryEffects() { return false; }
     default boolean blocksRecoil() { return false; }
     default boolean immuneTo(Move move) { return false; }
+    default boolean onlyHurtBySuperEffectiveMoves() { return false; }
+    /** Rests after every move. */
+    default boolean loafs() { return false; }
 
     /** Percentages: 150 means 1.5 times. */
     default int powerPercent(BattlePokemon self, Move move) { return 100; }
     default int attackPercent(BattlePokemon self, MoveCategory category) { return 100; }
     default int foeAttackPercent(Move move) { return 100; }
-    default int accuracyPercent() { return 100; }
+    default int defensePercent(BattlePokemon self, MoveCategory category) { return 100; }
+    default int accuracyPercent(MoveCategory category) { return 100; }
     default int foeAccuracyPercent(Weather weather) { return 100; }
     default int speedPercent(Weather weather) { return 100; }
     default int secondaryChancePercent() { return 100; }
@@ -57,6 +61,8 @@ interface BattleHooks {
     default void onImmune(HookContext ctx, Move move) { }
     /** The opponent's move touched the owner and did damage. */
     default void onContact(HookContext ctx) { }
+    /** Once after each move that took HP from the owner and left it standing. */
+    default void onHit(HookContext ctx, Move move) { }
     /** The opponent gave the owner a status condition. */
     default void onAfflicted(HookContext ctx, StatusCondition status) { }
     default void onDamageDealt(HookContext ctx, int dealt) { }

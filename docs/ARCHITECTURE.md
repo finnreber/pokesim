@@ -27,9 +27,9 @@ Two separate concerns, kept separate on purpose:
 | Concern | Where it lives | Gen 1 now | Later |
 |---|---|---|---|
 | **Mechanics** (type chart, damage formula, crit rate, status rules) | `Ruleset` implementations | `Gen3Rules` (FireRed) | `Gen4Rules`, ... |
-| **Content** (species, moves, learnsets) | DB rows tagged with `generation` / `version_group` | 151 species | insert more rows |
+| **Content** (species, moves, learnsets) | DB rows tagged with `generation` / `version_group` | 384 species | insert more rows |
 
-A battle stores which ruleset it uses. FireRed = Gen 3 mechanics + Kanto roster, which is why the ruleset is
+A battle stores which ruleset it uses. FireRed = Gen 3 mechanics + the Pokemon that exist by then, which is why the ruleset is
 not simply "gen 1". PokeAPI note: use each species' `past_types` so Clefairy is Normal (not Fairy) in this game.
 
 ## Data model
@@ -99,7 +99,13 @@ knowing which ability it is talking to. Effects go back through `HookContext`, s
 same log as moves do.
 
 A species' Gen 3 abilities are in `pokemon_species.abilities`. Abilities that need a mechanic this game lacks
-(infatuation, one-hit KOs) exist but do nothing, and say so in the UI.
+(infatuation, one-hit KOs, double battles) exist but do nothing, and say so in the UI.
+
+Two abilities change a Pokemon's type (Forecast, Color Change). `BattlePokemon.types()` answers with the current type, while
+saved battles keep the original next to it. Weather made by an ability has no turn limit, stored as 0 turns left.
+
+Ditto and Smeargle are missing because all they do is copy moves. Hidden Power is Dark with 70 power for everyone, which is
+what it works out to when every individual value is 31. Deoxys is the Attack Forme, as in FireRed.
 
 ## Held items
 

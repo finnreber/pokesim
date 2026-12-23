@@ -1,8 +1,8 @@
-Species seeded: 150
-Moves seeded: 212
-Learnset rows: 3929
+Species seeded: 384
+Moves seeded: 244
+Learnset rows: 10503
 
-Species excluded (no supported moves): ['ditto']
+Species excluded (no supported moves): ['ditto', 'smeargle']
 
 Species whose types were rewound to the target generation:
   clefairy: ['FAIRY'] -> NORMAL/None
@@ -10,27 +10,44 @@ Species whose types were rewound to the target generation:
   jigglypuff: ['NORMAL', 'FAIRY'] -> NORMAL/None
   wigglytuff: ['NORMAL', 'FAIRY'] -> NORMAL/None
   mr-mime: ['PSYCHIC', 'FAIRY'] -> PSYCHIC/None
+  cleffa: ['FAIRY'] -> NORMAL/None
+  igglybuff: ['NORMAL', 'FAIRY'] -> NORMAL/None
+  togepi: ['FAIRY'] -> NORMAL/None
+  togetic: ['FAIRY', 'FLYING'] -> NORMAL/FLYING
+  marill: ['WATER', 'FAIRY'] -> WATER/None
+  azumarill: ['WATER', 'FAIRY'] -> WATER/None
+  snubbull: ['FAIRY'] -> NORMAL/None
+  granbull: ['FAIRY'] -> NORMAL/None
+  ralts: ['PSYCHIC', 'FAIRY'] -> PSYCHIC/None
+  kirlia: ['PSYCHIC', 'FAIRY'] -> PSYCHIC/None
+  gardevoir: ['PSYCHIC', 'FAIRY'] -> PSYCHIC/None
+  azurill: ['NORMAL', 'FAIRY'] -> NORMAL/None
+  mawile: ['STEEL', 'FAIRY'] -> STEEL/None
 
 Moves seeded with secondary effects STRIPPED (engine cannot model them yet):
   tri-attack: ailment 'unknown'
 
 Moves excluded:
   aromatherapy: category 'unique' not supported
+  assist: category 'unique' not supported
   attract: status move with unsupported effect (infatuation)
   baton-pass: category 'unique' not supported
+  beat-up: engine does not support this mechanic yet (blocklist)
   belly-drum: category 'unique' not supported
+  bide: engine does not support this mechanic yet (blocklist)
   camouflage: category 'unique' not supported
   charge: engine does not support this mechanic yet (blocklist)
   conversion: category 'unique' not supported
   conversion-2: category 'unique' not supported
-  counter: engine does not support this mechanic yet (blocklist)
   curse: category 'unique' not supported
   destiny-bond: category 'unique' not supported
   disable: category 'unique' not supported
+  doom-desire: engine does not support this mechanic yet (blocklist)
   dragon-rage: no fixed base power
   dream-eater: engine does not support this mechanic yet (blocklist)
   encore: category 'unique' not supported
   endeavor: no fixed base power
+  eruption: engine does not support this mechanic yet (blocklist)
   explosion: engine does not support this mechanic yet (blocklist)
   facade: engine does not support this mechanic yet (blocklist)
   fake-out: engine does not support this mechanic yet (blocklist)
@@ -47,30 +64,35 @@ Moves excluded:
   grudge: category 'unique' not supported
   guillotine: category 'ohko' not supported
   haze: category 'whole-field-effect' not supported
+  heal-bell: category 'unique' not supported
   helping-hand: category 'unique' not supported
-  hidden-power: engine does not support this mechanic yet (blocklist)
   horn-drill: category 'ohko' not supported
+  ice-ball: engine does not support this mechanic yet (blocklist)
   imprison: category 'unique' not supported
   ingrain: status move with unsupported effect (ingrain)
   light-screen: category 'field-effect' not supported
   lock-on: category 'unique' not supported
   low-kick: no fixed base power
+  magic-coat: category 'unique' not supported
   magnitude: engine does not support this mechanic yet (blocklist)
   memento: category 'unique' not supported
   metronome: category 'unique' not supported
   mimic: category 'unique' not supported
   mind-reader: category 'unique' not supported
-  mirror-coat: engine does not support this mechanic yet (blocklist)
   mirror-move: category 'unique' not supported
   mist: category 'field-effect' not supported
   mud-sport: category 'whole-field-effect' not supported
+  nature-power: category 'unique' not supported
   night-shade: no fixed base power
   nightmare: status move with unsupported effect (nightmare)
   odor-sleuth: status move with unsupported effect (no-type-immunity)
   outrage: engine does not support this mechanic yet (blocklist)
+  pain-split: category 'unique' not supported
   perish-song: status move with unsupported effect (perish-song)
   petal-dance: engine does not support this mechanic yet (blocklist)
+  present: engine does not support this mechanic yet (blocklist)
   psych-up: category 'unique' not supported
+  psywave: no fixed base power
   pursuit: engine does not support this mechanic yet (blocklist)
   rage: engine does not support this mechanic yet (blocklist)
   recycle: category 'unique' not supported
@@ -87,8 +109,10 @@ Moves excluded:
   seismic-toss: no fixed base power
   self-destruct: engine does not support this mechanic yet (blocklist)
   sheer-cold: category 'ohko' not supported
+  sketch: category 'unique' not supported
   skill-swap: category 'unique' not supported
   sleep-talk: category 'unique' not supported
+  smelling-salts: engine does not support this mechanic yet (blocklist)
   snatch: category 'unique' not supported
   snore: engine does not support this mechanic yet (blocklist)
   sonic-boom: no fixed base power
@@ -105,7 +129,10 @@ Moves excluded:
   torment: status move with unsupported effect (torment)
   transform: category 'unique' not supported
   trick: category 'unique' not supported
+  triple-kick: engine does not support this mechanic yet (blocklist)
   uproar: engine does not support this mechanic yet (blocklist)
   water-sport: category 'whole-field-effect' not supported
+  water-spout: engine does not support this mechanic yet (blocklist)
   whirlwind: category 'force-switch' not supported
+  wish: category 'unique' not supported
   yawn: status move with unsupported effect (yawn)
