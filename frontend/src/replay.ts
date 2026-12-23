@@ -1,6 +1,9 @@
-import type { Battle, BattleEvent, Pokemon, Side } from './api'
+import type { Battle, BattleEvent, Condition, Pokemon, Side, Weather } from './api'
 
-export type Field = Record<Side, { active: number; team: Pokemon[] }>
+export type Field = Record<Side, { active: number; team: Pokemon[] }> & { weather: Weather }
+
+/** In the order of the engine's Weather: a WEATHER event carries the position. */
+const WEATHERS: Weather[] = ['NONE', 'RAIN', 'SUN', 'SANDSTORM', 'HAIL']
 
 /** Same names as the engine's Stat labels, because the log only has the words. */
 export const STATS: Record<string, string> = {
@@ -8,18 +11,28 @@ export const STATS: Record<string, string> = {
   ACCURACY: 'accuracy', EVASION: 'evasiveness',
 }
 
+const without = (p: Pokemon, ...gone: Condition[]) => p.conditions.filter((c) => !gone.includes(c))
+
 /** Applies one logged event to what is on screen, so HP and status change in step with the messages. */
 export function applyEvent(field: Field, e: BattleEvent): Field {
+  if (e.type === 'WEATHER') return { ...field, weather: WEATHERS[e.amount] ?? 'NONE' }
   if (!e.side) return field
   const side = field[e.side]
-  if (e.type === 'SWITCH') {   // stat changes, confusion and hiding do not survive leaving the battle
-    const team = side.team.map((p) => ({ ...p, stages: {}, confused: false, hidden: false }))
-    return { ...field, [e.side]: { active: e.amount, team } }
+  if (e.type === 'SWITCH') {   // what a Pokemon brought on itself, or did to its opponent, ends when it leaves
+    const team = side.team.map((p) => ({ ...p, stages: {}, confused: false, hidden: false, conditions: [] }))
+    const other = e.side === 'P1' ? 'P2' : 'P1'
+    const freed = field[other].team.map((p) => ({ ...p, conditions: without(p, 'TRAPPED') }))
+    return { ...field, [other]: { ...field[other], team: freed }, [e.side]: { active: e.amount, team } }
   }
 
   const change = (p: Pokemon): Partial<Pokemon> => {
     switch (e.type) {
       case 'DAMAGE': case 'RESIDUAL_DAMAGE': case 'RECOIL': case 'CONFUSION_DAMAGE': return { currentHp: Math.max(0, p.currentHp - e.amount) }
+      case 'SUBSTITUTE_MADE': return { currentHp: Math.max(0, p.currentHp - e.amount), conditions: [...without(p, 'TRAPPED'), 'SUBSTITUTE'] }
+      case 'SUBSTITUTE_BROKE': return { conditions: without(p, 'SUBSTITUTE') }
+      case 'SEEDED': return { conditions: [...without(p, 'SEEDED'), 'SEEDED'] }
+      case 'TRAPPED': return { conditions: [...without(p, 'TRAPPED'), 'TRAPPED'] }
+      case 'FREED': return { conditions: e.amount ? without(p, 'TRAPPED', 'SEEDED') : without(p, 'TRAPPED') }
       case 'HEALED': return { currentHp: Math.min(p.maxHp, p.currentHp + e.amount) }
       case 'STAT_CHANGED': {
         const label = /'s (.+?)( sharply)? (rose|fell)!$/.exec(e.message)?.[1]
@@ -42,7 +55,7 @@ export function applyEvent(field: Field, e: BattleEvent): Field {
 export function fieldOf(b: Battle): Field {
   const you = { active: b.you.activeIndex, team: b.you.team }
   const foe = { active: b.opponent!.activeIndex, team: b.opponent!.team }
-  return b.youAre === 'P1' ? { P1: you, P2: foe } : { P1: foe, P2: you }
+  return b.youAre === 'P1' ? { P1: you, P2: foe, weather: b.weather } : { P1: foe, P2: you, weather: b.weather }
 }
 
 const SPECIAL: Record<string, string> = {
@@ -75,4 +88,4 @@ export function readable(e: BattleEvent, field: Field, you: Side | null): string
 }
 
 export const delay = (e: BattleEvent) =>
-  ({ TURN_START: 0, DAMAGE: 900, CONFUSION_DAMAGE: 900, FAINTED: 1000, SWITCH: 900, BATTLE_END: 0 })[e.type] ?? 650
+  ({ TURN_START: 0, DAMAGE: 900, CONFUSION_DAMAGE: 900, SUBSTITUTE_HIT: 900, FAINTED: 1000, SWITCH: 900, BATTLE_END: 0 })[e.type] ?? 650

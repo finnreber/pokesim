@@ -1,0 +1,56 @@
+package com.pokesim.engine;
+
+/** The order is part of the API: a WEATHER event carries the ordinal. */
+public enum Weather {
+    NONE("", ""),
+    RAIN("It started to rain!", "The rain stopped."),
+    SUN("The sunlight turned harsh!", "The sunlight faded."),
+    SANDSTORM("A sandstorm kicked up!", "The sandstorm subsided."),
+    HAIL("It started to hail!", "The hail stopped.");
+
+    private final String start;
+    private final String end;
+
+    Weather(String start, String end) {
+        this.start = start;
+        this.end = end;
+    }
+
+    String start() { return start; }
+    String end() { return end; }
+
+    /** 150 means 1.5 times. */
+    int powerPercent(Move move) {
+        if (this != NONE && this != SUN && move.name().equals("solar-beam")) return 50;
+        return switch (move.type()) {
+            case WATER -> this == RAIN ? 150 : this == SUN ? 50 : 100;
+            case FIRE -> this == SUN ? 150 : this == RAIN ? 50 : 100;
+            default -> 100;
+        };
+    }
+
+    /** Null means it cannot miss. */
+    public Integer accuracy(Move move) {
+        if (move.name().equals("thunder")) {
+            if (this == RAIN) return null;
+            if (this == SUN) return 50;
+        }
+        return move.accuracy();
+    }
+
+    public boolean skipsCharge(Move move) { return this == SUN && move.name().equals("solar-beam"); }
+
+    /** What Moonlight, Synthesis and Morning Sun restore. */
+    public int healPercent() { return this == NONE ? 50 : this == SUN ? 66 : 25; }
+
+    /** Whether it damages this Pokemon at the end of a turn. */
+    public boolean hurts(BattlePokemon p) {
+        if (p.charge() == Charge.UNDERGROUND || p.charge() == Charge.UNDERWATER) return false;
+        return switch (this) {
+            case SANDSTORM -> p.ability() != Ability.SAND_VEIL && p.types().stream()
+                    .noneMatch(t -> t == PokemonType.ROCK || t == PokemonType.GROUND || t == PokemonType.STEEL);
+            case HAIL -> !p.types().contains(PokemonType.ICE);
+            default -> false;
+        };
+    }
+}

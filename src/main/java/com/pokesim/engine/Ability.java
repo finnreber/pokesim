@@ -6,7 +6,7 @@ import java.util.stream.Collectors;
 
 /**
  * Gen 3 abilities of the Kanto Pokemon. Each one overrides only the {@link BattleHooks} it needs. The ones that depend on
- * something the engine does not have (weather, infatuation, one-hit KOs...) are listed too, so that data and teams are right.
+ * something the engine does not have (infatuation, one-hit KOs...) are listed too, so that data and teams are right.
  */
 public enum Ability implements BattleHooks {
     NONE(""),
@@ -135,9 +135,16 @@ public enum Ability implements BattleHooks {
         @Override public boolean traps(BattlePokemon foe) { return foe.types().contains(PokemonType.STEEL); }
     },
 
+    // ---------------------------------------------------------------- weather
+    SWIFT_SWIM("Twice as fast in rain.") { @Override public int speedPercent(Weather w) { return w == Weather.RAIN ? 200 : 100; } },
+    CHLOROPHYLL("Twice as fast in harsh sunlight.") { @Override public int speedPercent(Weather w) { return w == Weather.SUN ? 200 : 100; } },
+    SAND_VEIL("Harder to hit in a sandstorm, which does not hurt it.") {
+        @Override public int foeAccuracyPercent(Weather w) { return w == Weather.SANDSTORM ? 80 : 100; }
+    },
+    CLOUD_NINE("Weather has no effect while it is in battle.") { @Override public boolean suppressesWeather() { return true; } },
+
     // ---------------------------------------------------------------- need mechanics this game does not have
-    CHLOROPHYLL, CLOUD_NINE, CUTE_CHARM, DAMP, ILLUMINATE, LIGHTNING_ROD, OBLIVIOUS, PICKUP, RUN_AWAY, SAND_VEIL, STENCH,
-    STURDY, SWIFT_SWIM;
+    CUTE_CHARM, DAMP, ILLUMINATE, LIGHTNING_ROD, OBLIVIOUS, PICKUP, RUN_AWAY, STENCH, STURDY;
 
     private static final Set<String> SOUND_MOVES = Set.of("growl", "roar", "sing", "supersonic", "screech", "snore", "uproar",
             "metal-sound", "grass-whistle", "hyper-voice", "heal-bell", "perish-song");

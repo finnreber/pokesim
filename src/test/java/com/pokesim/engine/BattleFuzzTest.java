@@ -20,7 +20,7 @@ class BattleFuzzTest {
 
     private Move randomMove(Random r, boolean forceDamaging) {
         PokemonType t = TYPES[r.nextInt(TYPES.length)];
-        int kind = forceDamaging ? 0 : r.nextInt(10);
+        int kind = forceDamaging ? 0 : r.nextInt(13);
         int pp = 1 + r.nextInt(12);
         return switch (kind) {
             case 0, 1 -> Move.damaging("D" + r.nextInt(999), t, 20 + r.nextInt(100), r.nextBoolean() ? null : 60 + r.nextInt(41), pp);
@@ -32,6 +32,11 @@ class BattleFuzzTest {
             case 7, 8 -> new Move(r.nextInt(4) == 0 ? "earthquake" : "C" + r.nextInt(999), t, 60 + r.nextInt(90), 90, pp, 0, StatusCondition.NONE, 0, 0,
                     new MoveEffects(null, false, 0, 0, 0, 0, 0, 0, r.nextBoolean(), r.nextInt(3) == 0 ? null : Charge.values()[r.nextInt(4)],
                             r.nextInt(3) == 0, r.nextInt(3) == 0, r.nextInt(3) == 0));
+            case 9 -> new Move(r.nextBoolean() ? "solar-beam" : "H" + r.nextInt(999), t, 10 + r.nextInt(30), 90, pp, 0, StatusCondition.NONE, 0, 0,
+                    MoveEffects.only(2, r.nextBoolean() ? 2 : 5, null, r.nextInt(3) == 0 ? Special.TRAP : r.nextInt(3) == 0 ? Special.FREE_USER : null));
+            case 10, 11 -> new Move("F" + r.nextInt(999), t, 0, null, pp, r.nextInt(4), StatusCondition.NONE, 0, 0, r.nextInt(3) == 0
+                    ? MoveEffects.only(0, 0, Weather.values()[1 + r.nextInt(4)], null)
+                    : MoveEffects.only(0, 0, null, Special.values()[r.nextInt(5)]));
             default -> Move.status("T" + r.nextInt(999), t, r.nextBoolean() ? null : 70 + r.nextInt(31), pp,
                     StatusCondition.values()[1 + r.nextInt(5)]);
         };
@@ -78,8 +83,9 @@ class BattleFuzzTest {
                 if (p.status() != StatusCondition.BADLY_POISONED) assertEquals(0, p.toxicCounter(), "stray toxic counter, " + ctx);
                 p.stages().forEach((stat, stage) -> assertTrue(stage != 0 && Math.abs(stage) <= 6, "stage out of range, " + ctx));
                 assertTrue(p.confusionTurns() >= 0 && p.confusionTurns() <= 5, "confusion out of range, " + ctx);
+                assertNull(p.guard(), "Protect outlived its turn, " + ctx);
                 assertFalse(p.hasFlinched(), "flinch outlived its turn, " + ctx);
-                if (p != b.side(side).active()) assertTrue(p.stages().isEmpty() && !p.isConfused() && p.moveLock() == null, "benched but still changed, " + ctx);
+                if (p != b.side(side).active()) assertTrue(p.stages().isEmpty() && !p.isConfused() && p.moveLock() == null && p.conditions().equals(Conditions.NONE), "benched but still changed, " + ctx);
                 if (p.moveLock() == MoveLock.CHOICE) assertTrue(p.item().locksMove(), "locked without the item, " + ctx);
                 for (MoveSlot m : p.moves()) assertTrue(m.pp() >= 0 && m.pp() <= m.move().pp(), "PP out of range, " + ctx);
             }

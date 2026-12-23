@@ -4,9 +4,9 @@ import { applyEvent, type Field, pretty, readable, statusName } from './replay'
 
 const mon = (species: string): Pokemon => ({
   dexNumber: 1, species, types: ['NORMAL'], level: 50, currentHp: 100, maxHp: 100, status: 'NONE', fainted: false, stages: {}, confused: false,
-  ability: { name: 'NONE', description: '' }, item: null, hidden: false, moves: null,
+  ability: { name: 'NONE', description: '' }, item: null, hidden: false, conditions: [], moves: null,
 })
-const field = (): Field => ({ P1: { active: 0, team: [mon('pikachu'), mon('mr-mime')] }, P2: { active: 0, team: [mon('muk')] } })
+const field = (): Field => ({ P1: { active: 0, team: [mon('pikachu'), mon('mr-mime')] }, P2: { active: 0, team: [mon('muk')] }, weather: 'NONE' })
 const ev = (type: string, side: Side | null, message = '', amount = 0): BattleEvent => ({ turn: 1, type, side, message, amount })
 
 describe('applyEvent', () => {
@@ -43,6 +43,17 @@ it('hides a Pokemon in the air until it attacks, is stopped, or leaves', () => {
   for (const e of [ev('MOVE_USED', 'P1'), ev('CANT_MOVE', 'P1'), ev('SWITCH', 'P1', '', 1)]) expect(applyEvent(up, e).P1.team[0].hidden).toBe(false)
   expect(applyEvent(up, ev('MOVE_USED', 'P2')).P1.team[0].hidden).toBe(true)
   expect(applyEvent(field(), ev('CHARGING', 'P1')).P1.team[0].hidden).toBe(false)   // Solar Beam stays in place
+})
+
+it('replays weather, a substitute, Leech Seed and trapping', () => {
+  expect(applyEvent(field(), ev('WEATHER', null, '', 1)).weather).toBe('RAIN')
+  const made = [ev('SEEDED', 'P1'), ev('TRAPPED', 'P1'), ev('SUBSTITUTE_MADE', 'P1', '', 25), ev('SUBSTITUTE_HIT', 'P1', '', 20)].reduce(applyEvent, field())
+  expect(made.P1.team[0]).toMatchObject({ currentHp: 75, conditions: ['SEEDED', 'SUBSTITUTE'] })
+  expect(applyEvent(made, ev('SUBSTITUTE_BROKE', 'P1')).P1.team[0].conditions).toEqual(['SEEDED'])
+  expect(applyEvent(made, ev('SWITCH', 'P1', '', 1)).P1.team[0].conditions).toEqual([])
+  const trapped = applyEvent(field(), ev('TRAPPED', 'P1'))
+  expect(applyEvent(trapped, ev('SWITCH', 'P2')).P1.team[0].conditions).toEqual([])   // the trapper left
+  expect(applyEvent(trapped, ev('FREED', 'P1')).P1.team[0].conditions).toEqual([])
 })
 
 describe('readable', () => {

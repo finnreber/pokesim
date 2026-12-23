@@ -18,6 +18,10 @@ public final class DamageCalculator {
     }
 
     public int calculate(BattlePokemon attacker, BattlePokemon defender, Move move, boolean crit, int roll) {
+        return calculate(attacker, defender, move, crit, roll, Weather.NONE);
+    }
+
+    public int calculate(BattlePokemon attacker, BattlePokemon defender, Move move, boolean crit, int roll, Weather weather) {
         if (!move.isDamaging()) return 0;
         if (effectiveness(move, defender) == 0) return 0;
 
@@ -41,6 +45,7 @@ public final class DamageCalculator {
 
         int damage = (2 * attacker.level() / 5 + 2) * power * atk / def / 50;
         if (physical && attacker.status() == StatusCondition.BURN && !attacker.ability().ignoresBurnPenalty()) damage /= 2;
+        damage = damage * weather.powerPercent(move) / 100;
         damage += 2;
         if (crit) damage *= rules.criticalHitMultiplier();
         damage = damage * roll / 100;

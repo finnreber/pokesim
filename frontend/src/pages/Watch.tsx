@@ -18,7 +18,7 @@ export function Watch({ loggedIn }: { loggedIn: boolean }) {
       const result = await api<Simulation>('/simulate', 'POST', { teamSize, ...(withSeed && { seed: withSeed }) })
       setSim(result)
       stage.setLog([])
-      await stage.play({ P1: { active: 0, team: result.p1 }, P2: { active: 0, team: result.p2 } }, result.events)
+      await stage.play({ P1: { active: 0, team: result.p1 }, P2: { active: 0, team: result.p2 }, weather: 'NONE' }, result.events)
     } catch (e) { setError((e as Error).message) }
   }
   useEffect(() => { start(3, '') }, [])

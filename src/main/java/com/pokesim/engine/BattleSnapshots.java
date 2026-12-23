@@ -11,7 +11,8 @@ public final class BattleSnapshots {
 
     public static BattleSnapshot capture(Battle battle) {
         return new BattleSnapshot(captureSide(battle.side(Side.P1)), captureSide(battle.side(Side.P2)), battle.turn(),
-                battle.status(), List.copyOf(battle.pendingReplacements()), battle.winner());
+                battle.status(), List.copyOf(battle.pendingReplacements()), battle.winner(),
+                battle.weather(), battle.weatherTurns());
     }
 
     public static SideSnapshot captureSide(BattleSide side) {
@@ -27,13 +28,14 @@ public final class BattleSnapshots {
         return new PokemonSnapshot(p.species().dexNumber(), p.name(), p.types(), p.species().baseStats(), p.level(),
                 p.stats(), moves, p.currentHp(), p.status(), p.sleepTurns(), p.toxicCounter(), p.stages(),
                 p.confusionTurns(), p.ownAbility(), p.ability(), p.hasEntered(), p.isFired(), p.item(),
-                p.committedMove(), p.isRecharging(), p.choiceMove());
+                p.committedMove(), p.isRecharging(), p.choiceMove(), p.conditions());
     }
 
     public static Battle restore(BattleSnapshot snapshot) {
         if (snapshot.p2() == null) throw new IllegalStateException("Cannot restore a battle that has no second player");
         Battle battle = new Battle(restoreSide(Side.P1, snapshot.p1()), restoreSide(Side.P2, snapshot.p2()));
         battle.restore(snapshot.turn(), snapshot.status(), snapshot.pendingReplacements(), snapshot.winner());
+        battle.setWeather(snapshot.weather(), snapshot.weatherTurns());
         return battle;
     }
 
@@ -50,6 +52,7 @@ public final class BattleSnapshots {
         pokemon.restoreState(s.currentHp(), s.status(), s.sleepTurns(), s.toxicCounter(), s.stages(), s.confusionTurns(),
                 s.ability(), s.entered(), s.fired());
         pokemon.restoreChoices(s.committedMove(), s.recharging(), s.choiceMove());
+        pokemon.setConditions(s.conditions());
         for (int i = 0; i < s.moves().size(); i++) pokemon.moves().get(i).setPp(s.moves().get(i).pp());
         return pokemon;
     }

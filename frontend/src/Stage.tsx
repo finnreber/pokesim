@@ -58,6 +58,7 @@ function Plate({ p, name, showHp }: { p: Pokemon; name: string; showHp: boolean 
         <span>{p.types.map((t) => <TypeTag key={t} type={t} />)}</span>
         {p.status !== 'NONE' && <span className="status">{statusName(p.status)}</span>}
         {p.confused && <span className="status">confused</span>}
+        {p.conditions.map((c) => <span key={c} className="status">{c.toLowerCase()}</span>)}
         <span className="num">{showHp ? `${p.currentHp} / ${p.maxHp}` : `${percent}%`}</span>
       </div>
       {changes.length > 0 && (
@@ -75,15 +76,15 @@ const Party = ({ team, label }: { team: Pokemon[]; label: string }) => (
   </div>
 )
 
-type Props = { field: Field; near: Side; nearName: string; farName: string; current: BattleEvent | null; message: string; note?: string | null }
+type Props = { field: Field; near: Side; nearName: string; farName: string; current: BattleEvent | null; message: string; note?: string | null; weatherTurns?: number }
 
 /** The battle scene. Its two halves take the type colors of the Pokemon standing on them. */
-export function Stage({ field, near, nearName, farName, current, message, note }: Props) {
+export function Stage({ field, near, nearName, farName, current, message, note, weatherTurns }: Props) {
   const far = near === 'P1' ? 'P2' : 'P1'
   const half = (side: Side, name: string, back: boolean) => {
     const { active, team } = field[side]
     const p = team[active]
-    const hit = (current?.type === 'DAMAGE' || current?.type === 'CONFUSION_DAMAGE') && current.side === side
+    const hit = (current?.type === 'DAMAGE' || current?.type === 'CONFUSION_DAMAGE' || current?.type === 'SUBSTITUTE_HIT') && current.side === side
     return (
       <div className={`half ${back ? 'near' : 'far'}`} style={typeColor(p.types[0])}>
         <div key={`${active}`} className="mon" data-hit={hit || undefined} data-fainted={p.fainted || undefined} data-hidden={p.hidden || undefined}>
@@ -101,7 +102,11 @@ export function Stage({ field, near, nearName, farName, current, message, note }
     <section className="stage" aria-label="Battle">
       {half(far, farName, false)}
       {half(near, nearName, true)}
-      <p className="message" aria-live="polite">{message}</p>
+      {field.weather !== 'NONE' && <div className="weather" data-weather={field.weather} aria-hidden="true" />}
+      <div className="message">
+        <p aria-live="polite">{message}</p>
+        {field.weather !== 'NONE' && <span>{pretty(field.weather)}{weatherTurns ? `, ${weatherTurns} ${weatherTurns === 1 ? 'turn' : 'turns'} left` : ''}</span>}
+      </div>
     </section>
   )
 }

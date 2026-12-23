@@ -66,6 +66,13 @@ footer { max-width: 72rem; margin: 0 auto; width: 100%; padding: 1rem; color: va
 .near::before { clip-path: polygon(0 40%, 100% 60%, 100% 100%, 0 100%); }
 .far { flex-direction: row-reverse; align-items: start; }
 .near { align-items: end; }
+.weather { position: absolute; inset: 0; pointer-events: none; }
+.info, .message, .mon { position: relative; z-index: 1; }
+.weather[data-weather=RAIN] { background: repeating-linear-gradient(105deg, transparent 0 13px, rgb(255 255 255 / .4) 13px 14px), rgb(27 45 100 / .3); background-size: 54px 200px, auto; animation: rain .5s linear infinite; }
+.weather[data-weather=SUN] { background: radial-gradient(circle at 50% -10%, rgb(255 240 150 / .85), rgb(255 190 60 / .25) 60%); }
+.weather[data-weather=SANDSTORM] { background: repeating-linear-gradient(3deg, transparent 0 7px, rgb(120 85 30 / .35) 7px 9px), rgb(190 150 80 / .35); }
+.weather[data-weather=HAIL] { background: radial-gradient(circle, white 2px, transparent 3px) 0 0 / 38px 46px, radial-gradient(circle, white 1.5px, transparent 2.5px) 19px 23px / 38px 46px, rgb(150 190 230 / .3); }
+@keyframes rain { to { background-position: -54px 200px, 0 0; } }
 .mon { position: relative; width: 192px; flex: none; animation: enter .35s ease-out; }
 .mon .sprite { width: 192px; height: 192px; position: relative; display: block; }
 .mon .sprite.missing { display: grid; font-size: 4rem; scale: .7; }
@@ -93,7 +100,9 @@ footer { max-width: 72rem; margin: 0 auto; width: 100%; padding: 1rem; color: va
 .party { display: flex; gap: .3rem; margin: .4rem .2rem; }
 .party i { width: .75rem; height: .75rem; border-radius: 50%; background: var(--ink); }
 .party i[data-out] { background: none; box-shadow: inset 0 0 0 2px var(--ink); opacity: .5; }
-.message { background: var(--ink); color: #fff; margin: 0; padding: .9rem 1.25rem; font-size: 1.15rem; font-weight: 600; min-height: 3.6rem; max-width: none; }
+.message { background: var(--ink); color: #fff; margin: 0; padding: .9rem 1.25rem; font-size: 1.15rem; font-weight: 600; min-height: 3.6rem; max-width: none; display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+.message p { margin: 0; max-width: none; }
+.message span { flex: none; font-size: .9rem; }
 .says { margin: 0; background: var(--ink); color: #fff; border-radius: .6rem; padding: .4rem .7rem; font-size: .9rem; line-height: 1.3; overflow-wrap: anywhere; }
 .stages { display: flex; flex-wrap: wrap; gap: .25rem; margin-top: .35rem; font-size: .8rem; font-weight: 650; }
 .stages li { background: #d5efdc; border-radius: .3rem; padding: 0 .4rem; }
