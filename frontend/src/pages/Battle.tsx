@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, ApiError, type Battle, type BattleEvent, eventsSince, watchBattle } from '../api'
 import { type Field, fieldOf, pretty, readable, sentence } from '../replay'
-import { playEffect } from '../sound'
+import { playEffect, setTension, startMusic } from '../sound'
 import { Log, SoundControls, Stage, useStage } from '../Stage'
 import { ErrorText, Sprite, typeColor } from '../ui'
 
@@ -9,6 +9,22 @@ const LOCKS = {
   CHARGING: (name: string, move: string) => `${name} is in the middle of ${move}. Choose it again to attack.`,
   RECHARGING: (name: string, move: string) => `${name} must rest after ${move}. Choose it to pass this turn.`,
   CHOICE: (name: string, move: string) => `Choice Band: ${name} can only use ${move} until it switches out.`,
+}
+
+/** Makes the finished battle public, then shows and copies its link. */
+function ShareReplay({ id }: { id: string }) {
+  const [state, setState] = useState<{ link?: string; copied?: boolean; error?: string }>({})
+  const share = async () => {
+    try {
+      await api(`/battles/${id}/share`, 'POST')
+      const link = `${location.origin}/#/replay/${id}`
+      setState({ link, copied: await navigator.clipboard.writeText(link).then(() => true, () => false) })
+    } catch (e) { setState({ error: (e as Error).message }) }
+  }
+  if (!state.link) return <><button className="second" onClick={share}>Share replay</button><ErrorText>{state.error}</ErrorText></>
+  return (
+    <p>{state.copied ? 'Link copied. ' : 'Copy this link: '}Anyone who has it can watch this battle.<br /><a href={state.link}>{state.link}</a></p>
+  )
 }
 
 type ActionResult = { battle: Battle; events: BattleEvent[] }
@@ -59,6 +75,12 @@ export function BattlePage({ id }: { id: string }) {
 
   // Against a human, listen for changes, on your own turn too: they may give up. The AI answers within the request.
   const live = !!battle && !battle.ai && battle.phase !== 'FINISHED'
+  const fighting = !!battle?.opponent && battle.phase !== 'FINISHED'
+  useEffect(() => (fighting ? startMusic() : undefined), [fighting])
+  const mon = battle?.you.team[battle.you.activeIndex]
+  const inDanger = !!mon && mon.currentHp > 0 && mon.currentHp * 4 <= mon.maxHp
+  useEffect(() => { setTension(inDanger); return () => setTension(false) }, [inDanger])
+
   const free = () => {
     busy.current = false
     if (missed.current) { missed.current = false; setTimeout(() => latestPoll.current()) }
@@ -123,9 +145,10 @@ export function BattlePage({ id }: { id: string }) {
   const mustReplace = battle.phase === 'AWAITING_REPLACEMENT'
   const struggling = battle.usableMoves.length === 0
   const over = battle.phase === 'FINISHED'
+  const rating = battle.ratingChange === null ? '' : ` Your rating: ${battle.ratingChange < 0 ? '−' : '+'}${Math.abs(battle.ratingChange)}.`
   const message = stage.playing ? (stage.log.at(-1)?.text ?? '')
     : sending ? `${foeName} is thinking…`
-      : over ? { YOU: 'You win!', OPPONENT: `${battle.ai ? 'The AI' : foeName} wins.`, DRAW: "It's a draw." }[battle.winner!]
+      : over ? { YOU: 'You win!', OPPONENT: `${battle.ai ? 'The AI' : foeName} wins.`, DRAW: "It's a draw." }[battle.winner!] + rating
         : !battle.awaitingYourAction ? `Waiting for ${foeName}…`
           : mustReplace ? `${pretty(active.species)} fainted. Who goes next?`
             : `What will ${pretty(active.species)} do?`
@@ -139,7 +162,7 @@ export function BattlePage({ id }: { id: string }) {
         <SoundControls />
         <ErrorText>{error}</ErrorText>
         {stage.playing && <button className="quiet" onClick={stage.skip}>Skip animation</button>}
-        {over && !stage.playing ? <a className="button" href="#/battle">Battle again</a> : !over && (
+        {over && !stage.playing ? <div className="finished"><a className="button" href="#/battle">Battle again</a><ShareReplay id={id} /></div> : !over && (
           <div className="choices">
             {!mustReplace && (
               <div className="moves" role="group" aria-label="Moves">

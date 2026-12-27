@@ -65,6 +65,8 @@ erDiagram
 | Dex | `GET /species`, `GET /species/{dex}`, `GET /moves`, `GET /moves/{id}` (paginated, filterable) | public |
 | Teams | `POST /teams`, `GET /teams`, `GET/PUT/DELETE /teams/{id}` | JWT |
 | Battles | `POST /battles`, `POST /battles/ai`, `POST /battles/{id}/join`, `GET /battles/{id}`, `POST /battles/{id}/actions`, `POST /battles/{id}/replacement`, `GET /battles/{id}/events` | JWT |
+| Players | `GET /leaderboard`, `GET /players/{username}` | leaderboard public, players JWT |
+| Replays | `POST /battles/{id}/share`, `GET /replays/{id}` | share JWT, replay public |
 | Demo | `POST /simulate` runs a full random battle and returns the log | public, rate-limited |
 | Ops | `GET /actuator/health` | public |
 
@@ -138,6 +140,19 @@ If the connection drops, the web app asks every 3 seconds until it is back (and 
 message got lost). Connections live in memory, so running more than one instance would need a shared channel such as
 PostgreSQL LISTEN/NOTIFY. It uses the standard Jakarta API that Tomcat already includes, so there is no extra dependency.
 
+## Ratings
+
+`RatingService` keeps an Elo rating per user (start 1000, at most 32 points per battle) for battles between two people. It runs in
+the transaction that finishes the battle, so the battle's version check also guarantees that a result counts once. Both user rows
+are locked, always in the same order, before their ratings are read: two battles ending together cannot overwrite each other or
+deadlock. A player who simply stops answering is not beaten yet, because turns have no time limit.
+
+## Replays
+
+A replay is the battle's event log on top of the starting teams, which are worked out from the final state, so nothing extra is
+stored and battles from before this feature can be shared too. `battles.shared` is off until a player shares the battle; until then the
+public `/replays/{id}` answers 404. Moves and items are left out, as in an opponent's view.
+
 ## Starting on a small host
 
 Render's free plan gives a tenth of a CPU and cancels a deploy whose port does not open in time. The Dockerfile therefore
@@ -151,8 +166,9 @@ event log one event at a time, which drives the animations for live battles and 
 animation the server's state replaces it.
 
 `Stage.tsx` turns each event into pictures and sound as it is shown. `effects.ts` draws attacks on a canvas, one look per
-type, in chunky pixels to match the sprites, and only runs while something is moving. `sound.ts` makes every
-sound effect with Web Audio, so there are no audio files, and there is no background music on purpose. Browsers allow sound only
+type, in chunky pixels to match the sprites, and only runs while something is moving. `sound.ts` holds an original battle
+theme, written as notes, and plays it and all effects with Web Audio, so there are no audio files. The theme plays only during a
+battle or a replay, and gets quieter whenever an effect plays. Browsers allow sound only
 after a click. With "reduce motion" set in the system, the drawing and the movement are left out.
 
 ## Current simplifications (documented, deliberate)
