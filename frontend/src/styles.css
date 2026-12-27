@@ -224,6 +224,12 @@ th, td { text-align: left; padding: .45rem .75rem .45rem 0; border-bottom: 1px s
 td:last-child { white-space: normal; min-width: 12rem; }
 th.num, td.num { text-align: right; padding-right: 1.5rem; }
 
+/* leaderboard and replays */
+.ranking { max-width: 40rem; }
+.ranking tr[data-me] { background: color-mix(in srgb, var(--go) 12%, transparent); }
+.finished { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1rem; margin-top: 1rem; overflow-wrap: anywhere; }
+.finished .button { margin-top: 0; }
+
 /* teams and lobby */
 .rows li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; padding: .75rem 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .lineup { display: flex; flex-wrap: wrap; }
@@ -255,7 +261,7 @@ legend { font-weight: 600; font-size: .9rem; margin-bottom: .35rem; }
   .log ol { max-height: 14rem; }
 }
 @media (max-width: 560px) {
-  .bar nav { order: 1; width: 100%; justify-content: space-between; }
+  .bar nav { order: 1; width: 100%; }
   .bar nav a { padding: .4rem .45rem; font-size: .95rem; }
   .stage { --scene: 26rem; grid-template-rows: 14rem 12rem auto; box-shadow: 0 0 0 3px #fff; }
   .half { padding: .75rem; }

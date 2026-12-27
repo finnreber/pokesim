@@ -48,6 +48,14 @@ public class BattleEntity {
     @Column(name = "ai_source")
     private String aiSource;
 
+    /** Player 1's; player 2 got the opposite. Null while running and for battles that are not rated. */
+    @Column(name = "rating_change")
+    private Integer ratingChange;
+
+    /** Anyone with the link may watch the replay. */
+    @Column(nullable = false)
+    private boolean shared;
+
     /**
      * Optimistic locking. Hibernate adds "WHERE version = ?" to every UPDATE and bumps it. If someone else
      * saved in between, zero rows match and the save fails instead of silently overwriting their change.
@@ -88,6 +96,10 @@ public class BattleEntity {
         this.aiSource = source;
     }
 
+    public void rate(int player1Change) { this.ratingChange = player1Change; }
+
+    public void share() { this.shared = true; }
+
     @PreUpdate
     void touch() {
         this.updatedAt = Instant.now();
@@ -102,6 +114,8 @@ public class BattleEntity {
     public BattleState getState() { return state; }
     public String getAiComment() { return aiComment; }
     public String getAiSource() { return aiSource; }
+    public Integer getRatingChange() { return ratingChange; }
+    public boolean isShared() { return shared; }
     public long getVersion() { return version; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }

@@ -10,9 +10,9 @@ import java.util.UUID;
  * {@code trapped} means the opponent or a two-turn move keeps you from switching.
  * {@code usableMoves} are the indexes you may pick (none: Struggle), and {@code moveLock} says why the
  * choice is limited, if it is. {@code weatherTurns} is 0 for
- * weather that stays. {@code ai} is null unless you are playing the AI.
+ * weather that stays. {@code ratingChange} is yours, and null unless this battle was rated. {@code ai} is null unless you are playing the AI.
  */
 public record BattleView(UUID id, String phase, int turn, String youAre, boolean awaitingYourAction, String winner,
                          boolean trapped,
                          List<Integer> usableMoves, MoveLock moveLock, Weather weather, int weatherTurns,
-                         SideView you, SideView opponent, AiNote ai) { }
+                         SideView you, SideView opponent, Integer ratingChange, AiNote ai) { }

@@ -91,3 +91,9 @@ describe('readable', () => {
 
 it('keeps the Poison type and the poisoned status apart', () =>
   expect([pretty('karate-chop'), pretty('nidoran-f'), pretty('POISON'), statusName('POISON')]).toEqual(['Karate Chop', 'Nidoran♀', 'Poison', 'poisoned']))
+
+it('uses player names in a shared replay, even odd ones', () => {
+  const players = { P1: 'pikachu', P2: 'p1' }
+  expect(readable(ev('MOVE_USED', 'P1', "P1's pikachu used quick-attack!"), field(), null, players)).toBe("pikachu's Pikachu used Quick Attack!")
+  expect(readable(ev('BATTLE_END', null, 'P2 wins!'), field(), null, players)).toBe('p1 wins!')
+})

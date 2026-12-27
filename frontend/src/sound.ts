@@ -1,11 +1,52 @@
 /**
- * Sound effects for battles, made with Web Audio while playing: no audio files, and nothing borrowed from the real games.
- * There is no background music on purpose: it drowned out the moves.
+ * Battle music and sound effects, made with Web Audio while playing: no audio files, and nothing borrowed from the real games.
+ * The sound is that of an old console: two pulse waves, a triangle for the bass, and noise for the drums.
  */
 
+// ---------------------------------------------------------------- the song
+
+/** "E5:3 R:1" is an E for three sixteenths, then a rest. Every bar has 16. */
+type Bar = { melody: string; chord: string; fill?: boolean }
+const bar = (chord: string, melody: string, fill = false): Bar => ({ chord, melody, fill })
+
+const INTRO = [
+  bar('Em', 'E4:1 R:1 E4:1 R:1 G4:2 E4:2 B4:1 R:1 B4:1 R:1 D5:2 B4:2'),
+  bar('B', 'B4:2 D#5:2 F#5:2 D#5:2 B5:4 F#5:2 B5:2', true),
+]
+const VERSE = [
+  bar('Em', 'E5:3 B4:1 E5:2 G5:2 F#5:3 E5:1 D5:2 B4:2'),
+  bar('Em', 'E5:6 R:2 B4:2 D5:2 E5:2 G5:2'),
+  bar('C', 'E5:3 C5:1 E5:2 G5:2 A5:4 G5:2 E5:2'),
+  bar('D', 'F#5:3 D5:1 F#5:2 A5:2 B5:4 A5:2 F#5:2'),
+  bar('Em', 'G5:3 E5:1 G5:2 B5:2 E6:4 D6:2 B5:2'),
+  bar('G', 'D6:3 B5:1 G5:2 B5:2 D6:4 B5:2 G5:2'),
+  bar('C', 'C6:3 G5:1 E5:2 G5:2 C6:2 B5:2 A5:2 G5:2'),
+  bar('B', 'F#5:4 D#5:2 F#5:2 B5:6 R:2', true),
+]
+const CHORUS = [
+  bar('C', 'G5:6 E5:2 G5:4 C6:4'),
+  bar('D', 'A5:6 F#5:2 A5:4 D6:4'),
+  bar('G', 'B5:6 G5:2 B5:4 D6:4'),
+  bar('Em', 'E6:8 D6:4 B5:4'),
+  bar('Am', 'C6:6 A5:2 C6:4 E6:4'),
+  bar('D', 'D6:6 A5:2 F#5:4 A5:4'),
+  bar('C', 'G5:4 A5:4 B5:4 C6:4'),
+  bar('B', 'B5:6 A5:2 F#5:4 D#5:4', true),
+]
+const BRIDGE = [
+  bar('Em', 'E5:2 R:1 E5:1 G5:2 E5:2 A5:2 E5:2 A#5:2 B5:2'),
+  bar('C', 'C5:2 R:1 C5:1 E5:2 C5:2 F#5:2 C5:2 G5:2 E5:2'),
+  bar('Em', 'E5:2 R:1 E5:1 G5:2 E5:2 A5:2 E5:2 A#5:2 B5:2'),
+  bar('B', 'B4:2 D#5:2 F#5:2 A5:2 B5:2 D#6:2 F#6:4', true),
+]
+export const SONG = { intro: INTRO, loop: [...VERSE, ...CHORUS, ...VERSE, ...BRIDGE] }
+
+const CHORDS: Record<string, [root: string, notes: string[]]> = {
+  Em: ['E2', ['E4', 'G4', 'B4']], C: ['C2', ['E4', 'G4', 'C5']], D: ['D2', ['F#4', 'A4', 'D5']], G: ['G2', ['G4', 'B4', 'D5']],
+  Am: ['A2', ['E4', 'A4', 'C5']], B: ['B1', ['D#4', 'F#4', 'B4']],
+}
 const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
 export const frequency = (note: string) => 440 * 2 ** ((NAMES.indexOf(note.slice(0, -1)) - 9) / 12 + Number(note.slice(-1)) - 4)
-/** "E5:3 R:1" is an E for three steps, then a rest. */
 export const notesOf = (melody: string) => melody.split(' ').map((n) => { const [note, steps] = n.split(':'); return { note, steps: Number(steps) } })
 
 // ---------------------------------------------------------------- instruments
@@ -68,6 +109,36 @@ function hiss(ctx: Ctx, out: AudioNode, h: Hiss) {
   src.stop(h.at + h.for)
 }
 
+const kick = (ctx: Ctx, out: AudioNode, at: number) => tone(ctx, out, { at, from: 150, to: 42, for: 0.12, gain: 0.55, wave: 'sine' })
+const snare = (ctx: Ctx, out: AudioNode, at: number, gain = 0.24) => {
+  hiss(ctx, out, { at, for: 0.13, gain, type: 'highpass', from: 1400 })
+  tone(ctx, out, { at, from: 230, to: 130, for: 0.07, gain: gain * 0.7, wave: 'triangle' })
+}
+
+/** Plays one bar at `at`. `step` is the length of a sixteenth. */
+export function playBar(ctx: Ctx, out: AudioNode, { melody, chord, fill }: Bar, at: number, step: number) {
+  let s = 0
+  for (const { note, steps } of notesOf(melody)) {
+    if (note !== 'R') {
+      const f = frequency(note), time = at + s * step, len = steps * step
+      tone(ctx, out, { at: time, from: f, for: len * 0.92, gain: 0.15, vibrato: steps >= 4 })
+      tone(ctx, out, { at: time + step * 3, from: f, for: len * 0.6, gain: 0.035 })   // an echo
+    }
+    s += steps
+  }
+  const [root, notes] = CHORDS[chord]
+  const bass = frequency(root)
+  for (let i = 0; i < 16; i++) {
+    const time = at + i * step
+    tone(ctx, out, { at: time, from: frequency(notes[[0, 1, 2, 1][i % 4]]), for: step * 0.7, gain: 0.04, wave: 'square' })
+    if (i % 2 === 0) tone(ctx, out, { at: time, from: bass * (i % 8 === 6 ? 2 : 1) * (i % 8 === 4 ? 1.5 : 1), for: step * 1.7, gain: 0.34, wave: 'triangle' })
+    if ([0, 6, 8, 11].includes(i)) kick(ctx, out, time)
+    if (i === 4 || i === 12) snare(ctx, out, time)
+    if (fill && i > 12) snare(ctx, out, time, 0.13 + (i - 12) * 0.03)
+    if (i % 2 === 0) hiss(ctx, out, { at: time, for: i % 4 === 2 ? 0.06 : 0.025, gain: 0.09, type: 'highpass', from: 7000 })
+  }
+}
+
 // ---------------------------------------------------------------- effects
 
 /** How an attack of each type sounds: where its noise starts and ends, and a tone under it. */
@@ -122,22 +193,24 @@ const cast = (type: string): Play => (ctx, out, at) => {
 
 // ---------------------------------------------------------------- the player's settings and the live output
 
-export type Settings = { effects: boolean; volume: number }
+export type Settings = { music: boolean; effects: boolean; volume: number }
 const KEY = 'pokesim-sound'
 const stored = (): Settings => {
-  const fallback = { effects: true, volume: 0.6 }
+  const fallback = { music: true, effects: true, volume: 0.6 }
   try { return { ...fallback, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') } } catch { return fallback }
 }
 let settings = stored()
 export const soundSettings = () => settings
 
-let live: { ctx: AudioContext; master: GainNode; effects: GainNode } | null = null
+const MUSIC = 0.28   // well below the effects, which must stay easy to hear
+let live: { ctx: AudioContext; master: GainNode; music: GainNode; effects: GainNode } | null = null
 function output() {
   if (live) return live
-  const ctx = new AudioContext(), master = ctx.createGain(), effects = ctx.createGain(), limit = ctx.createDynamicsCompressor()
+  const ctx = new AudioContext(), master = ctx.createGain(), music = ctx.createGain(), effects = ctx.createGain(), limit = ctx.createDynamicsCompressor()
+  music.connect(master)
   effects.connect(master)
   master.connect(limit).connect(ctx.destination)
-  live = { ctx, master, effects }
+  live = { ctx, master, music, effects }
   apply()
   // Browsers keep sound off until the first click or key press, for example after a reload.
   const wake = () => { if (!document.hidden) ctx.resume() }
@@ -149,6 +222,8 @@ function output() {
 function apply() {
   if (!live) return
   live.master.gain.value = settings.volume ** 2   // closer to how loudness is heard
+  live.music.gain.cancelScheduledValues(0)
+  live.music.gain.value = settings.music ? MUSIC : 0
   live.effects.gain.value = settings.effects ? 0.9 : 0
 }
 export function changeSound(patch: Partial<Settings>) {
@@ -159,8 +234,43 @@ export function changeSound(patch: Partial<Settings>) {
 
 function now(play: Play) {
   if (!settings.effects) return
-  const { ctx, effects } = output()
-  if (ctx.state === 'running') play(ctx, effects, ctx.currentTime + 0.01)
+  const { ctx, effects, music } = output()
+  if (ctx.state !== 'running') return
+  play(ctx, effects, ctx.currentTime + 0.01)
+  if (!settings.music) return
+  music.gain.cancelScheduledValues(0)   // the music steps back while something happens
+  music.gain.setTargetAtTime(MUSIC * 0.3, ctx.currentTime, 0.03)
+  music.gain.setTargetAtTime(MUSIC, ctx.currentTime + 0.7, 0.3)
 }
 export const playEffect = (name: Effect) => now(EFFECTS[name])
 export const playCast = (type: string) => now(cast(type))
+
+let tense = false
+/** Speeds the music up while your Pokemon is in danger. */
+export const setTension = (on: boolean) => { tense = on }
+
+/** Starts the battle music and returns a function that ends it. */
+export function startMusic(): () => void {
+  const { ctx, music } = output()
+  const out = ctx.createGain()
+  out.connect(music)
+  ctx.resume()
+  let next = 0, at = 0
+  const tick = () => {
+    if (ctx.state !== 'running') return
+    if (at < ctx.currentTime) at = ctx.currentTime + 0.05
+    while (at < ctx.currentTime + 0.5) {   // written half a second ahead, so a busy page does not make it stutter
+      const step = 60 / (tense ? 178 : 160) / 4
+      playBar(ctx, out, next < SONG.intro.length ? SONG.intro[next] : SONG.loop[(next - SONG.intro.length) % SONG.loop.length], at, step)
+      at += 16 * step
+      next++
+    }
+  }
+  tick()
+  const timer = setInterval(tick, 100)
+  return () => {
+    clearInterval(timer)
+    out.gain.setTargetAtTime(0, ctx.currentTime, 0.12)
+    setTimeout(() => out.disconnect(), 1000)
+  }
+}

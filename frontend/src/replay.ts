@@ -73,7 +73,7 @@ export const pretty = (name: string) =>
 export const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
 /** The engine logs "P1's pikachu used quick-attack!"; players should read "Your Pikachu used Quick Attack!". */
-export function readable(e: BattleEvent, field: Field, you: Side | null): string {
+export function readable(e: BattleEvent, field: Field, you: Side | null, players: Record<Side, string> = { P1: 'Red', P2: 'Blue' }): string {
   let text = e.message
   const names = new Set([...field.P1.team, ...field.P2.team].map((p) => p.species))
   text = text.replace(/[a-z][a-z0-9-]*[a-z0-9]/g, (word) => (names.has(word) ? pretty(word) : word))
@@ -81,7 +81,7 @@ export function readable(e: BattleEvent, field: Field, you: Side | null): string
   text = text.replace(/ was afflicted: (\w+)\.$/, (_, s) => (s === 'SLEEP' ? ' fell asleep!' : ` was ${statusName(s)}!`))
   text = text.replace(/hurt by its (\w+)!/, (_, s) => `hurt by its ${s === 'BURN' ? 'burn' : 'poison'}!`)
   text = text.replace(/ became (\w+) type!$/, (_, type) => ` became ${pretty(type)} type!`)
-  if (!you) return text.replace(/\bP1\b/g, 'Red').replace(/\bP2\b/g, 'Blue')
+  if (!you) return text.replace(/\bP[12]\b/g, (side) => players[side as Side])
   const foe = you === 'P1' ? 'P2' : 'P1'
   return text
     .replaceAll(`${you}'s`, 'Your').replaceAll(`${foe}'s`, "The opponent's")

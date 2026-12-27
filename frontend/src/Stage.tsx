@@ -21,7 +21,7 @@ export function useStage(you: Side | null) {
   useEffect(() => () => { run.current++ }, [])
 
   /** Resolves to false if another run (or leaving the page) interrupted it. */
-  const play = async (from: Field, events: BattleEvent[]) => {
+  const play = async (from: Field, events: BattleEvent[], players?: Record<Side, string>) => {
     const mine = ++run.current
     wake.current?.()
     fast.current = false
@@ -31,7 +31,7 @@ export function useStage(you: Side | null) {
       now = applyEvent(now, e)
       setField(now)
       setCurrent({ ...e, id: ++shown.current, next: events[i + 1]?.type })
-      const text = readable(e, now, you)
+      const text = readable(e, now, you, players)
       if (e.type !== 'TURN_START') setLog((l) => [...l, { turn: e.turn, text }])
       const ms = delay(e)
       if (ms && !fast.current) {
@@ -160,7 +160,8 @@ export function SoundControls() {
   const change = (patch: Partial<typeof sound>) => { changeSound(patch); setSound(soundSettings()) }
   return (
     <div className="sound" role="group" aria-label="Sound">
-      <button className="toggle" aria-pressed={sound.effects} onClick={() => change({ effects: !sound.effects })}>Sound {sound.effects ? 'on' : 'off'}</button>
+      <button className="toggle" aria-pressed={sound.music} onClick={() => change({ music: !sound.music })}>Music {sound.music ? 'on' : 'off'}</button>
+      <button className="toggle" aria-pressed={sound.effects} onClick={() => change({ effects: !sound.effects })}>Effects {sound.effects ? 'on' : 'off'}</button>
       <label>Volume <input type="range" min={0} max={1} step={0.05} value={sound.volume} onChange={(e) => change({ volume: Number(e.target.value) })} /></label>
     </div>
   )

@@ -9,6 +9,7 @@ import com.pokesim.api.dto.EventDto;
 import com.pokesim.api.dto.LobbySummary;
 import com.pokesim.api.dto.PageResponse;
 import com.pokesim.api.dto.PokemonView;
+import com.pokesim.api.dto.ReplayView;
 import com.pokesim.api.dto.SideView;
 import com.pokesim.api.error.ConflictException;
 import com.pokesim.api.error.NotFoundException;
@@ -81,10 +82,11 @@ public class BattleService {
     private final AiOpponent ai;
     private final RandomTeams randomTeams;
     private final ApplicationEventPublisher publisher;
+    private final RatingService ratings;
 
     public BattleService(BattleRepository battles, BattleEventRepository events, TeamRepository teams,
                          MoveRepository moves, UserRepository users, Ruleset rules, TransactionTemplate tx,
-                         AiOpponent ai, RandomTeams randomTeams, ApplicationEventPublisher publisher) {
+                         AiOpponent ai, RandomTeams randomTeams, ApplicationEventPublisher publisher, RatingService ratings) {
         this.battles = battles;
         this.events = events;
         this.teams = teams;
@@ -95,6 +97,7 @@ public class BattleService {
         this.ai = ai;
         this.randomTeams = randomTeams;
         this.publisher = publisher;
+        this.ratings = ratings;
     }
 
     // ------------------------------------------------------------------ lobby
@@ -271,6 +274,7 @@ public class BattleService {
 
         BattlePhase phase = BattlePhase.from(battle.status());
         UUID winnerId = battle.status() == BattleStatus.FINISHED && battle.winner() != null ? playerId(b, battle.winner()) : null;
+        if (phase == BattlePhase.FINISHED) rate(b, winnerId);
         b.apply(next, phase, winnerId);
         log(b, battle, produced);
         battles.saveAndFlush(b);   // flush inside the transaction so a version conflict is thrown here, where we retry
@@ -291,14 +295,45 @@ public class BattleService {
         Side side = sideOf(b, userId);
         Battle battle = BattleSnapshots.restore(b.getState().battle());
         List<BattleEvent> produced = new BattleEngine(rules, rngForTurn(b.getSeed(), battle.turn() + 1)).forfeit(battle, side);
-        b.apply(new BattleState(BattleSnapshots.capture(battle), null, null), BattlePhase.FINISHED, playerId(b, battle.winner()));
+        UUID winnerId = playerId(b, battle.winner());
+        rate(b, winnerId);
+        b.apply(new BattleState(BattleSnapshots.capture(battle), null, null), BattlePhase.FINISHED, winnerId);
         log(b, battle, produced);
         battles.saveAndFlush(b);
         publisher.publishEvent(new BattleChanged(battleId));
         return view(b, userId);
     }
 
+    // ------------------------------------------------------------------ replays
+
+    @Transactional
+    public void share(UUID userId, UUID battleId) {
+        BattleEntity b = participantBattle(userId, battleId);
+        if (b.getPhase() != BattlePhase.FINISHED) throw new ConflictException("Only a finished battle can be shared");
+        b.share();
+    }
+
+    /** Public, so a battle nobody shared looks exactly like one that does not exist. */
+    @Transactional(readOnly = true)
+    public ReplayView replay(UUID battleId) {
+        BattleEntity b = battles.findById(battleId).filter(BattleEntity::isShared)
+                .orElseThrow(() -> new NotFoundException("This battle does not exist or has not been shared"));
+        BattleSnapshot end = b.getState().battle();
+        Map<UUID, String> names = usernames(List.of(b));
+        String winner = b.getWinnerId() == null ? "DRAW" : sideOf(b, b.getWinnerId()).name();
+        return new ReplayView(end.turn(), winner, startView(names.get(b.getPlayer1Id()), end.p1()), startView(names.get(b.getPlayer2Id()), end.p2()),
+                events.findByBattleIdOrderById(battleId).stream().map(EventDto::from).toList());
+    }
+
+    private static SideView startView(String username, SideSnapshot side) {
+        return new SideView(username, 0, side.team().stream().map(PokemonView::atStart).toList());
+    }
+
     // ------------------------------------------------------------------ helpers
+
+    private void rate(BattleEntity b, UUID winnerId) {
+        if (!isVsAi(b)) b.rate(ratings.settle(b.getPlayer1Id(), b.getPlayer2Id(), winnerId));
+    }
 
     /**
      * Each turn gets its own random stream derived from (secret seed, turn number). No hidden RNG state needs
@@ -384,11 +419,13 @@ public class BattleService {
         if (b.getPhase() == BattlePhase.FINISHED) {
             winner = b.getWinnerId() == null ? "DRAW" : b.getWinnerId().equals(viewerId) ? "YOU" : "OPPONENT";
         }
+        Integer change = b.getRatingChange();
         return new BattleView(b.getId(), b.getPhase().name(), snapshot.turn(), me.name(), awaitingAction(b, me), winner,
                 live != null && BattleEngine.isTrapped(live, me), active == null ? List.of() : active.usableMoves(),
                 active == null ? null : active.moveLock(), snapshot.weather(), snapshot.weatherTurns(),
                 sideView(names.get(viewerId), mine, true),
                 theirs == null ? null : sideView(names.get(opponentId), theirs, false),
+                change == null || me == Side.P1 ? change : Integer.valueOf(-change),
                 isVsAi(b) ? new AiNote(b.getAiComment(), b.getAiSource()) : null);
     }
 

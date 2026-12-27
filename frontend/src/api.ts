@@ -26,7 +26,7 @@ export type Battle = {
   turn: number; youAre: Side; awaitingYourAction: boolean; winner: 'YOU' | 'OPPONENT' | 'DRAW' | null
   usableMoves: number[]; moveLock: 'CHARGING' | 'RECHARGING' | 'CHOICE' | null
   weather: Weather; weatherTurns: number
-  trapped: boolean; you: SideView; opponent: SideView | null; ai: { comment: string | null; source: 'LLM' | 'RULES' | null } | null
+  trapped: boolean; you: SideView; opponent: SideView | null; ratingChange: number | null; ai: { comment: string | null; source: 'LLM' | 'RULES' | null } | null
 }
 export type BattleEvent = { turn: number; type: string; side: Side | null; message: string; amount: number }
 export type BattleSummary = { id: string; phase: Battle['phase']; opponent: string | null; awaitingYourAction: boolean; updatedAt: string }
@@ -34,6 +34,8 @@ export type Lobby = { id: string; host: string; createdAt: string }
 export type Simulation = {
   seed: number; turns: number; winner: Side | 'DRAW' | 'UNDECIDED'; p1: Pokemon[]; p2: Pokemon[]; events: BattleEvent[]
 }
+export type Replay = { turns: number; winner: Side | 'DRAW'; p1: SideView; p2: SideView; events: BattleEvent[] }
+export type PlayerRating = { rank: number | null; username: string; rating: number; wins: number; losses: number; draws: number }
 export type Page<T> = { items: T[]; totalItems: number; totalPages: number }
 
 export class ApiError extends Error {

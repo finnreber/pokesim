@@ -102,6 +102,13 @@ public class BattleController {
         return battles.forfeit(userId(jwt), id);
     }
 
+    @Operation(summary = "Make the replay of a finished battle public", description = "Anyone can then watch it at /api/v1/replays/{id}.")
+    @PostMapping("/{id}/share")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void share(@Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+        battles.share(userId(jwt), id);
+    }
+
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void cancel(@Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
