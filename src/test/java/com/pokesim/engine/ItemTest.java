@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 
 /** Held items. Scripted RNG as in BattleEngineTest: 15, 15 = no crit, maximum roll. */
 class ItemTest {
-    private final Gen3Rules rules = new Gen3Rules();
+    private final Gen5Rules rules = new Gen5Rules();
     private static final Move SPLASH = Move.status("splash", PokemonType.NORMAL, null, 40, StatusCondition.NONE);
     private static final Move HIT = Move.damaging("hit", PokemonType.NORMAL, 40, 100, 20);
     private static final Move EMBER = Move.damaging("ember", PokemonType.FIRE, 40, 100, 20);
@@ -60,12 +60,13 @@ class ItemTest {
     void damageItems() {
         int ember = damage(with(Item.NONE, EMBER), EMBER), hit = damage(with(Item.NONE, HIT), HIT);
         assertEquals(19, ember);
-        assertEquals(21, damage(with(Item.CHARCOAL, EMBER), EMBER));           // 22 * 44 / 50 + 2
+        assertEquals(23, damage(with(Item.CHARCOAL, EMBER), EMBER));           // 22 * 48 / 50 + 2
         assertEquals(hit, damage(with(Item.CHARCOAL, HIT), HIT));
         assertEquals(28, damage(with(Item.CHOICE_BAND, HIT), HIT));            // 22 * 40 * 1.5 / 50 + 2
         assertEquals(ember, damage(with(Item.CHOICE_BAND, EMBER), EMBER));
         assertEquals(ember, damage(with(Item.LIGHT_BALL, EMBER), EMBER));
         assertEquals(37, damage(named("pikachu", Ability.NONE, Item.LIGHT_BALL, 50, EMBER), EMBER));
+        assertEquals(37, damage(named("pikachu", Ability.NONE, Item.LIGHT_BALL, 50, HIT), HIT));
         assertEquals(37, damage(named("marowak", Ability.NONE, Item.THICK_CLUB, 50, HIT), HIT));
     }
 
@@ -117,7 +118,7 @@ class ItemTest {
 
     @Test @DisplayName("Oran and Sitrus heal at half HP, once")
     void healingBerries() {
-        for (Map.Entry<Item, Integer> e : Map.of(Item.ORAN_BERRY, 10, Item.SITRUS_BERRY, 30).entrySet()) {
+        for (Map.Entry<Item, Integer> e : Map.of(Item.ORAN_BERRY, 10, Item.SITRUS_BERRY, 50).entrySet()) {
             BattlePokemon p = with(e.getKey(), SPLASH);
             p.takeDamage(99);
             Battle b = battle(foe(SPLASH), p);
@@ -128,6 +129,14 @@ class ItemTest {
             assertEquals(Item.NONE, p.item());
             assertEquals(0, count(turn(b, 0), EventType.ITEM));
         }
+    }
+
+    @Test @DisplayName("a healing berry works right after the attack, before its holder moves")
+    void healingBerryIsImmediate() {
+        BattlePokemon p = with(Item.SITRUS_BERRY, SPLASH);
+        p.takeDamage(99);
+        List<EventType> order = turn(battle(foe(HIT), p), 0, 15, 15).stream().map(BattleEvent::type).toList();
+        assertTrue(order.indexOf(EventType.HEALED) < order.lastIndexOf(EventType.MOVE_USED), order.toString());
     }
 
     @Test @DisplayName("a status berry cures its own status right after the move that caused it, and no other")

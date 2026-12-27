@@ -57,7 +57,7 @@ class LiveIntegrationTest extends IntegrationTestBase {
     }
 
     private String team(String token) throws Exception {
-        return JsonPath.read(call(token, "/teams", "{\"name\":\"T\",\"members\":[{\"dexNumber\":143,\"level\":50,\"moveIds\":[34]}]}"), "$.id");   // Snorlax, Body Slam
+        return JsonPath.read(call(token, "/teams", "{\"name\":\"T\",\"members\":[{\"dexNumber\":143,\"moveIds\":[34]}]}"), "$.id");   // Snorlax, Body Slam
     }
 
     @Test @DisplayName("both players hear about a join, a resolved turn and a forfeit, but not that the other has chosen")

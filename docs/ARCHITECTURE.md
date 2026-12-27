@@ -20,17 +20,16 @@ flowchart TB
 Dependency rule: arrows point inward. `engine` imports nothing from the rest of the app, so the
 hardest logic is unit-testable in milliseconds and reusable.
 
-## Supporting several generations
+## Generations
 
-Two separate concerns, kept separate on purpose:
+The game plays by the newest generation it contains, now Gen 5, and keeps only that one ruleset. The numbers are in
+`Gen5Rules`, the mechanics in `BattleEngine` and `DamageCalculator`, and species and moves in the database. PokeAPI returns
+today's values, so the importer rewinds types, base stats and move values to Gen 5: Clefairy is Normal, not Fairy.
 
-| Concern | Where it lives | Gen 1 now | Later |
-|---|---|---|---|
-| **Mechanics** (type chart, damage formula, crit rate, status rules) | `Ruleset` implementations | `Gen3Rules` (FireRed) | `Gen4Rules`, ... |
-| **Content** (species, moves, learnsets) | DB rows tagged with `generation` / `version_group` | 384 species | insert more rows |
+Every Pokemon battles at level 50 (`Ruleset.LEVEL`). `team_members.level` is no longer read.
 
-A battle stores which ruleset it uses. FireRed = Gen 3 mechanics + the Pokemon that exist by then, which is why the ruleset is
-not simply "gen 1". PokeAPI note: use each species' `past_types` so Clefairy is Normal (not Fairy) in this game.
+Whether a move is physical or special is stored with the move. Battles saved before that go by the move's type.
+Learnsets are the union of all Gen 3 to 5 games (`version_group` = `gen-5`), because Pokemon keep their moves when they move up.
 
 ## Data model
 
@@ -91,7 +90,7 @@ flinching, critical rate, draining, healing. It is stored as JSON (`moves.effect
 field means "no such effect". That way a new mechanic needs no new column, and battles saved earlier still load.
 
 Applied Flyway migrations never change. `tools/generate_seed.py` therefore writes a new migration holding only what the
-earlier ones do not have. PokeAPI has no history for secondary effects, so the Gen 3 differences are listed in the script.
+earlier ones do not have. PokeAPI has no history for secondary effects, so the Gen 5 differences are listed in the script.
 
 ## Abilities
 
@@ -100,14 +99,14 @@ the end of a turn and so on. Each `Ability` overrides only the hooks it needs, a
 knowing which ability it is talking to. Effects go back through `HookContext`, so they obey the same rules and produce the
 same log as moves do.
 
-A species' Gen 3 abilities are in `pokemon_species.abilities`. Abilities that need a mechanic this game lacks
+A species' abilities are in `pokemon_species.abilities`; those added after Gen 3 are not in the game yet. Abilities that need a mechanic this game lacks
 (infatuation, one-hit KOs, double battles) exist but do nothing, and say so in the UI.
 
 Two abilities change a Pokemon's type (Forecast, Color Change). `BattlePokemon.types()` answers with the current type, while
 saved battles keep the original next to it. Weather made by an ability has no turn limit, stored as 0 turns left.
 
 Ditto and Smeargle are missing because all they do is copy moves. Hidden Power is Dark with 70 power for everyone, which is
-what it works out to when every individual value is 31. Deoxys is the Attack Forme, as in FireRed.
+what it works out to when every individual value is 31. Deoxys is the Attack Forme.
 
 ## Held items
 
@@ -173,6 +172,6 @@ after a click. With "reduce motion" set in the system, the drawing and the movem
 
 ## Current simplifications (documented, deliberate)
 
-No natures or IV/EV customization, entry hazards, screens (Reflect, Light Screen) or forced switching yet. Level fixed per team;
-IV 31 / EV 0 / neutral nature. Sleep lasts 1-4 lost turns, then the Pokemon wakes and acts the same turn.
+No natures or IV/EV customization, entry hazards, screens (Reflect, Light Screen) or forced switching yet.
+IV 31 / EV 0 / neutral nature. Sleep lasts 1-3 lost turns, then the Pokemon wakes and acts the same turn.
 Moves that need a missing mechanic are not seeded; `tools/seed_report.txt` lists them with the reason.

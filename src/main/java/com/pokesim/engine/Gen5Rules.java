@@ -3,31 +3,27 @@ package com.pokesim.engine;
 import java.util.Set;
 
 /**
- * Generation 3 mechanics (Ruby/Sapphire/FireRed/LeafGreen/Emerald), simplified:
- * level-scaled stats with fixed IV 31 / EV 0 / neutral nature.
- * Physical/special is decided by the move's TYPE (the per-move split only arrived in Gen 4).
+ * Generation 5 mechanics (Black/White), simplified: level-scaled stats with fixed IV 31 / EV 0 / neutral nature.
  */
-public final class Gen3Rules implements Ruleset {
+public final class Gen5Rules implements Ruleset {
     private static final int IV = 31;
     private static final int EV = 0;
     private static final int[] CRIT_DENOMINATORS = {16, 8, 4, 3, 2};
-    private static final int[] ACCURACY_PERCENT = {33, 36, 43, 50, 60, 75, 100, 133, 166, 200, 250, 266, 300};
+    private static final int[] ACCURACY_PERCENT = {33, 36, 43, 50, 60, 75, 100, 133, 166, 200, 233, 266, 300};
+    /** Only for battles saved while a move's type still decided this. */
     private static final Set<PokemonType> PHYSICAL = Set.of(
             PokemonType.NORMAL, PokemonType.FIGHTING, PokemonType.FLYING, PokemonType.POISON,
             PokemonType.GROUND, PokemonType.ROCK, PokemonType.BUG, PokemonType.GHOST,
             PokemonType.STEEL, PokemonType.TYPELESS);
-    private static final Set<PokemonType> SPECIAL = Set.of(
-            PokemonType.FIRE, PokemonType.WATER, PokemonType.GRASS, PokemonType.ELECTRIC,
-            PokemonType.PSYCHIC, PokemonType.ICE, PokemonType.DRAGON, PokemonType.DARK);
 
     private final TypeChart chart = TypeChart.gen2to5();
 
     @Override public int weatherTurns() { return 5; }
-    @Override public int guardPercent(int streak) { return 100 >> Math.min(streak, 3); }
-    @Override public int hits(int random) { return random < 3 ? 2 : random < 6 ? 3 : random - 2; }
-    @Override public int minTrapTurns() { return 2; }
+    @Override public int guardPercent(int streak) { return Math.max(1, 100 >> Math.min(streak, 7)); }
+    @Override public int hits(int random) { return random < 7 ? 2 : random < 14 ? 3 : random < 17 ? 4 : 5; }
+    @Override public int minTrapTurns() { return 4; }
     @Override public int maxTrapTurns() { return 5; }
-    @Override public int generation() { return 3; }
+    @Override public int generation() { return 5; }
 
     @Override
     public StatBlock computeStats(StatBlock b, int level) {
@@ -48,9 +44,8 @@ public final class Gen3Rules implements Ruleset {
     @Override
     public MoveCategory categoryOf(Move move) {
         if (!move.isDamaging()) return MoveCategory.STATUS;
-        if (PHYSICAL.contains(move.type())) return MoveCategory.PHYSICAL;
-        if (SPECIAL.contains(move.type())) return MoveCategory.SPECIAL;
-        throw new IllegalArgumentException("Type " + move.type() + " does not exist in Gen 3");
+        if (move.category() != null) return move.category();
+        return PHYSICAL.contains(move.type()) ? MoveCategory.PHYSICAL : MoveCategory.SPECIAL;
     }
 
     @Override
@@ -78,7 +73,7 @@ public final class Gen3Rules implements Ruleset {
     @Override public double paralysisSpeedMultiplier() { return 0.25; }
     @Override public int thawChancePercent() { return 20; }
     @Override public int minSleepTurns() { return 1; }
-    @Override public int maxSleepTurns() { return 4; }
+    @Override public int maxSleepTurns() { return 3; }
 
     @Override
     public int residualDamage(BattlePokemon p) {

@@ -28,7 +28,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Every route here requires a valid token; the user id always comes from the token, never from the request. */
-@Tag(name = "Teams", description = "Build and manage your teams (max 6 Pokemon, 4 moves each, legal FireRed moves only)")
+@Tag(name = "Teams", description = "Build and manage your teams (max 6 Pokemon, 4 moves each, all at level 50, moves they can learn in a Gen 3 to 5 game)")
 @SecurityRequirement(name = "bearerAuth")
 @RestController
 @RequestMapping("/api/v1/teams")

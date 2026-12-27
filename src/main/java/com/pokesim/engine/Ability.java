@@ -5,7 +5,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * Gen 3 abilities. Each one overrides only the {@link BattleHooks} it needs. The ones that depend on
+ * Abilities, as they work in Gen 5. Each one overrides only the {@link BattleHooks} it needs. The ones that depend on
  * something the engine does not have (infatuation, one-hit KOs, double battles...) are listed too, so that data and teams are right.
  */
 public enum Ability implements BattleHooks {
@@ -46,12 +46,12 @@ public enum Ability implements BattleHooks {
     },
     WONDER_GUARD("Only super effective attacks hurt it.") { @Override public boolean onlyHurtBySuperEffectiveMoves() { return true; } },
     SOUNDPROOF("Unaffected by sound moves.") { @Override public boolean immuneTo(Move m) { return SOUND_MOVES.contains(m.name()); } },
-    VOLT_ABSORB("Electric attacks heal it by a quarter of its HP.") {
-        @Override public boolean immuneTo(Move m) { return m.isDamaging() && m.type() == PokemonType.ELECTRIC; }
+    VOLT_ABSORB("Electric moves heal it by a quarter of its HP.") {
+        @Override public boolean immuneTo(Move m) { return m.type() == PokemonType.ELECTRIC; }
         @Override public void onImmune(HookContext ctx, Move m) { absorb(ctx); }
     },
-    WATER_ABSORB("Water attacks heal it by a quarter of its HP.") {
-        @Override public boolean immuneTo(Move m) { return m.isDamaging() && m.type() == PokemonType.WATER; }
+    WATER_ABSORB("Water moves heal it by a quarter of its HP.") {
+        @Override public boolean immuneTo(Move m) { return m.type() == PokemonType.WATER; }
         @Override public void onImmune(HookContext ctx, Move m) { absorb(ctx); }
     },
     FLASH_FIRE("Unaffected by Fire moves, which make its own Fire attacks 50% stronger.") {
@@ -62,8 +62,19 @@ public enum Ability implements BattleHooks {
         }
         @Override public int powerPercent(BattlePokemon self, Move m) { return self.isFired() && m.type() == PokemonType.FIRE ? 150 : 100; }
     },
+    LIGHTNING_ROD("Unaffected by Electric moves, which raise its Sp. Atk.") {
+        @Override public boolean immuneTo(Move m) { return m.type() == PokemonType.ELECTRIC; }
+        @Override public void onImmune(HookContext ctx, Move m) {
+            ctx.announce();
+            ctx.raiseSelfStat(Stat.SP_ATTACK);
+        }
+    },
+    STURDY("Cannot be knocked out in one hit from full HP.") {
+        @Override public int survivePercent(BattlePokemon self) { return self.currentHp() == self.maxHp() ? 100 : 0; }
+    },
 
     // ---------------------------------------------------------------- offence
+    STENCH("10% chance to make the target flinch.") { @Override public int flinchPercent() { return 10; } },
     OVERGROW("Grass attacks are 50% stronger at a third of its HP or less.") {
         @Override public int powerPercent(BattlePokemon self, Move m) { return pinch(self, m, PokemonType.GRASS); }
     },
@@ -92,13 +103,13 @@ public enum Ability implements BattleHooks {
     SERENE_GRACE("The extra effects of its attacks happen twice as often.") { @Override public int secondaryChancePercent() { return 200; } },
 
     // ---------------------------------------------------------------- when touched, or given a status condition
-    STATIC("Touching it can paralyze.") { @Override public void onContact(HookContext ctx) { oneInThree(ctx, StatusCondition.PARALYSIS); } },
-    POISON_POINT("Touching it can poison.") { @Override public void onContact(HookContext ctx) { oneInThree(ctx, StatusCondition.POISON); } },
-    FLAME_BODY("Touching it can burn.") { @Override public void onContact(HookContext ctx) { oneInThree(ctx, StatusCondition.BURN); } },
+    STATIC("Touching it can paralyze.") { @Override public void onContact(HookContext ctx) { sometimes(ctx, StatusCondition.PARALYSIS); } },
+    POISON_POINT("Touching it can poison.") { @Override public void onContact(HookContext ctx) { sometimes(ctx, StatusCondition.POISON); } },
+    FLAME_BODY("Touching it can burn.") { @Override public void onContact(HookContext ctx) { sometimes(ctx, StatusCondition.BURN); } },
     ROUGH_SKIN("Touching it hurts.") {
         @Override public void onContact(HookContext ctx) {
             ctx.announce();
-            ctx.hurtFoe(Math.max(1, ctx.foe().maxHp() / 16));
+            ctx.hurtFoe(Math.max(1, ctx.foe().maxHp() / 8));
         }
     },
     COLOR_CHANGE("Takes on the type of the move that hits it.") {
@@ -110,16 +121,14 @@ public enum Ability implements BattleHooks {
     },
     EFFECT_SPORE("Touching it can cause sleep, poison or paralysis.") {
         @Override public void onContact(HookContext ctx) {
-            if (ctx.random(10) != 0) return;
-            StatusCondition[] spores = {StatusCondition.SLEEP, StatusCondition.POISON, StatusCondition.PARALYSIS};
-            ctx.inflictOnFoe(spores[ctx.random(spores.length)]);
+            int spores = ctx.random(100);
+            if (spores < 30) ctx.inflictOnFoe(spores < 11 ? StatusCondition.SLEEP : spores < 21 ? StatusCondition.PARALYSIS : StatusCondition.POISON);
         }
     },
     SYNCHRONIZE("Passes on burns, poison and paralysis to the opponent.") {
         @Override public void onAfflicted(HookContext ctx, StatusCondition s) {
             switch (s) {
-                case BURN, PARALYSIS, POISON -> ctx.inflictOnFoe(s);
-                case BADLY_POISONED -> ctx.inflictOnFoe(StatusCondition.POISON);
+                case BURN, PARALYSIS, POISON, BADLY_POISONED -> ctx.inflictOnFoe(s);
                 default -> { }
             }
         }
@@ -195,7 +204,7 @@ public enum Ability implements BattleHooks {
     CLOUD_NINE("Weather has no effect while it is in battle.") { @Override public boolean suppressesWeather() { return true; } },
 
     // ---------------------------------------------------------------- need mechanics this game does not have
-    CUTE_CHARM, DAMP, ILLUMINATE, LIGHTNING_ROD, MINUS, OBLIVIOUS, PICKUP, PLUS, RUN_AWAY, STENCH, STURDY,
+    CUTE_CHARM, DAMP, ILLUMINATE, MINUS, OBLIVIOUS, PICKUP, PLUS, RUN_AWAY,
     SUCTION_CUPS;
 
     private static final Set<String> SOUND_MOVES = Set.of("growl", "roar", "sing", "supersonic", "screech", "snore", "uproar",
@@ -218,8 +227,8 @@ public enum Ability implements BattleHooks {
         return move.type() == type && self.currentHp() * 3 <= self.maxHp() ? 150 : 100;
     }
 
-    private static void oneInThree(HookContext ctx, StatusCondition status) {
-        if (ctx.random(3) == 0) ctx.inflictOnFoe(status);
+    private static void sometimes(HookContext ctx, StatusCondition status) {
+        if (ctx.random(100) < 30) ctx.inflictOnFoe(status);
     }
 
     /** There is no form for sandstorms. Only Castform changes, even if another Pokemon traces this. */

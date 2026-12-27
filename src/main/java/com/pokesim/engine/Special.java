@@ -11,6 +11,7 @@ public enum Special {
     FREE_USER("frees the user from Leech Seed and trapping moves"),
     COUNTER("returns twice the damage of the physical attack it took this turn"),
     MIRROR_COAT("returns twice the damage of the special attack it took this turn"),
+    CRASH("the user loses half its max HP if it does not hit"),
     WEATHER_HEAL("heals more in sun, less in other weather");
 
     private final String description;

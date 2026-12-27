@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test;
  * statuses, switches) and check invariants that must hold after EVERY turn. Finds bugs nobody thought to test for.
  */
 class BattleFuzzTest {
-    private final Gen3Rules rules = new Gen3Rules();
+    private final Gen5Rules rules = new Gen5Rules();
     private static final PokemonType[] TYPES = {PokemonType.NORMAL, PokemonType.FIRE, PokemonType.WATER, PokemonType.GRASS,
             PokemonType.ELECTRIC, PokemonType.GHOST, PokemonType.STEEL, PokemonType.ICE, PokemonType.POISON, PokemonType.DARK};
 

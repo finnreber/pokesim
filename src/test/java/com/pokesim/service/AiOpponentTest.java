@@ -15,7 +15,7 @@ import com.pokesim.engine.BattleEngine;
 import com.pokesim.engine.BattlePokemon;
 import com.pokesim.engine.BattleSide;
 import com.pokesim.engine.Charge;
-import com.pokesim.engine.Gen3Rules;
+import com.pokesim.engine.Gen5Rules;
 import com.pokesim.engine.Item;
 import com.pokesim.engine.JavaRandomSource;
 import com.pokesim.engine.Move;
@@ -44,7 +44,7 @@ import org.junit.jupiter.api.Test;
 /** The AI is P2 with Squirtle (Tackle, Water Gun) and Pikachu (Thunderbolt), against a Charmander. */
 class AiOpponentTest {
     private static final ObjectMapper MAPPER = new ObjectMapper();
-    private static final Gen3Rules RULES = new Gen3Rules();
+    private static final Gen5Rules RULES = new Gen5Rules();
     private static final Move TACKLE = Move.damaging("Tackle", PokemonType.NORMAL, 35, 95, 35);
     private static final Move WATER_GUN = Move.damaging("Water Gun", PokemonType.WATER, 40, 100, 25);
     private static final Move THUNDERBOLT = Move.damaging("Thunderbolt", PokemonType.ELECTRIC, 95, 100, 15);

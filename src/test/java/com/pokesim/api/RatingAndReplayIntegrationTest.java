@@ -40,9 +40,9 @@ class RatingAndReplayIntegrationTest extends IntegrationTestBase {
         String name = randomUsername();
         send(post("/api/v1/auth/register"), null, credentials(name, PASSWORD), 201);
         String token = JsonPath.read(send(post("/api/v1/auth/login"), null, credentials(name, PASSWORD), 200), "$.accessToken");
-        int move = moves.findLearnable(25, "firered-leafgreen").stream().filter(m -> m.getPower() > 0).map(MoveEntity::getId).findFirst().orElseThrow();
+        int move = moves.findLearnable(25, "gen-5").stream().filter(m -> m.getPower() > 0).map(MoveEntity::getId).findFirst().orElseThrow();
         String team = send(post("/api/v1/teams"), new Player(name, token, null),
-                "{\"name\":\"T\",\"members\":[{\"dexNumber\":25,\"level\":50,\"moveIds\":[" + move + "]}]}", 201);
+                "{\"name\":\"T\",\"members\":[{\"dexNumber\":25,\"moveIds\":[" + move + "]}]}", 201);
         return new Player(name, token, "{\"teamId\":\"" + JsonPath.read(team, "$.id") + "\"}");
     }
 

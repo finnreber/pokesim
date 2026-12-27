@@ -11,8 +11,8 @@ Why a generator instead of a runtime import?
 Run:  python tools/generate_seed.py            (from the repo root)
 Test: python -m unittest discover -s tools -p "test_*.py"
 
-Generation-awareness: PokeAPI returns CURRENT data (Gen 9 values). FireRed is Gen 3, so this script
-applies `past_types` (species) and `past_values` (moves) to rewind to the target generation.
+Generation-awareness: PokeAPI returns CURRENT data (Gen 9 values). The game plays by Gen 5 rules, so this script
+applies `past_types` and `past_stats` (species) and `past_values` (moves) to rewind to the target generation.
 """
 import argparse
 import datetime
@@ -30,7 +30,7 @@ TOOLS_DIR = Path(__file__).resolve().parent
 ROOT = TOOLS_DIR.parent
 CACHE_DIR = TOOLS_DIR / ".cache"
 MIGRATIONS = ROOT / "src/main/resources/db/migration"
-DEFAULT_OUT = MIGRATIONS / "V14__seed_johto_and_hoenn.sql"
+DEFAULT_OUT = MIGRATIONS / "V17__seed_gen5_rules.sql"
 DEFAULT_REPORT = TOOLS_DIR / "seed_report.txt"
 
 GENERATIONS = {"generation-i": 1, "generation-ii": 2, "generation-iii": 3, "generation-iv": 4,
@@ -45,6 +45,12 @@ VERSION_GROUPS = ["red-blue", "yellow", "gold-silver", "crystal", "ruby-sapphire
                   "lets-go-pikachu-lets-go-eevee", "sword-shield", "the-isle-of-armor",
                   "the-crown-tundra", "brilliant-diamond-and-shining-pearl", "legends-arceus",
                   "scarlet-violet", "the-teal-mask", "the-indigo-disk"]
+
+# Pokemon keep the moves they learned in older games, so a species can use what any of these teach it.
+LEARN_GROUPS = {"ruby-sapphire", "emerald", "firered-leafgreen", "diamond-pearl", "platinum", "heartgold-soulsilver",
+                "black-white", "black-2-white-2"}
+LEARNSET = "gen-5"         # what the database calls that union
+LAST_MOVE_GENERATION = 3   # moves of later generations come with their Pokemon
 
 # PokeAPI move "meta.category" values the engine can represent (secondary effects we cannot model are
 # stripped and listed in the report). Everything else (OHKO, field effects...) is skipped.
@@ -69,41 +75,37 @@ UNSUPPORTED_MOVES = {
     "charge", "swallow",
 }
 
-LEARN_METHODS = {"level-up", "machine", "tutor"}   # egg moves are not learnable on a caught Pokemon
+LEARN_METHODS = {"level-up", "machine", "tutor", "egg"}
 AILMENT_MAP = {"paralysis": "PARALYSIS", "sleep": "SLEEP", "freeze": "FREEZE", "burn": "BURN",
                "poison": "POISON"}
 BADLY_POISONS = {"toxic", "poison-fang"}           # PokeAPI calls these plain "poison"
 STAGE_NAMES = {"attack": "ATTACK", "defense": "DEFENSE", "special-attack": "SP_ATTACK", "special-defense": "SP_DEFENSE",
                "speed": "SPEED", "accuracy": "ACCURACY", "evasion": "EVASION"}
 
-# PokeAPI has no history for secondary effects, so these are the Gen 3 values where they differ from today's.
-GEN3_STAT_CHANGES = {"acid": [("DEFENSE", -1)], "crunch": [("SP_DEFENSE", -1)], "growth": [("SP_ATTACK", 1)],
-                     "minimize": [("EVASION", 1)], "string-shot": [("SPEED", -1)], "sweet-scent": [("EVASION", -1)],
-                     "tail-glow": [("SP_ATTACK", 2)], "rapid-spin": [], "skull-bash": [("DEFENSE", 1)]}
-GEN3_NO_FLINCH = {"waterfall"}
+# PokeAPI has no history for secondary effects, so these are the Gen 5 values where they differ from today's.
+GEN5_STAT_CHANGES = {"string-shot": [("SPEED", -1)], "sweet-scent": [("EVASION", -1)], "rapid-spin": [], "skull-bash": [("DEFENSE", 1)]}
+GEN5_AILMENTS = {"poison-fang": ("BADLY_POISONED", 30), "secret-power": ("PARALYSIS", 30)}   # the latter as in a building
 CHARGE_MOVES = {"solar-beam": "IN_PLACE", "sky-attack": "IN_PLACE", "razor-wind": "IN_PLACE", "skull-bash": "IN_PLACE",
                 "fly": "IN_THE_AIR", "bounce": "IN_THE_AIR", "dig": "UNDERGROUND", "dive": "UNDERWATER"}
 RECHARGE_MOVES = {"hyper-beam", "blast-burn", "frenzy-plant", "hydro-cannon"}
 WEATHER_MOVES = {"rain-dance": "RAIN", "sunny-day": "SUN", "sandstorm": "SANDSTORM", "hail": "HAIL"}
 SPECIAL_MOVES = {"protect": "PROTECT", "detect": "PROTECT", "endure": "ENDURE", "substitute": "SUBSTITUTE", "leech-seed": "LEECH_SEED",
                  "mean-look": "PREVENT_ESCAPE", "block": "PREVENT_ESCAPE", "spider-web": "PREVENT_ESCAPE", "rapid-spin": "FREE_USER",
-                 "counter": "COUNTER", "mirror-coat": "MIRROR_COAT",   # their power depends on the damage taken
+                 "counter": "COUNTER", "mirror-coat": "MIRROR_COAT", "jump-kick": "CRASH", "high-jump-kick": "CRASH",   # their power depends on the damage taken
                  "moonlight": "WEATHER_HEAL", "synthesis": "WEATHER_HEAL", "morning-sun": "WEATHER_HEAL"}
-GEN3_PRIORITY = {"protect": 3, "detect": 3, "endure": 3}   # 4 since Gen 5
 # Hidden Power depends on individual values. All of ours are 31, which makes it Dark with 70 power.
-GEN3_VALUES = {"hidden-power": {"type": "dark", "power": 70}, "luster-purge": {"power": 70}}   # PokeAPI lacks the latter's history
-# FireRed's Deoxys is the Attack Forme, which PokeAPI keeps under its own number.
+GEN5_VALUES = {"hidden-power": {"type": "dark", "power": 70}, "luster-purge": {"power": 70}}   # PokeAPI lacks the latter's history
+# Deoxys is the Attack Forme, which PokeAPI keeps under its own number.
 FORMS = {386: (10001, "deoxys")}
-LAST_GEN3_ABILITY = 76   # ability ids are in order of introduction
-# PokeAPI does not say which moves touch the target. These are the damaging ones that do in Gen 3 (which has some oddities:
-# Ancient Power and Overheat do, Covet and Feint Attack do not).
+LAST_ABILITY = 76   # what the engine knows; ability ids are in order of introduction
+# PokeAPI does not say which moves touch the target. These are the damaging ones that do.
 CONTACT_MOVES = {
     "pound", "mega-punch", "scratch", "vice-grip", "cut", "bind", "slam", "stomp", "mega-kick", "headbutt", "horn-attack", "tackle",
     "body-slam", "wrap", "take-down", "double-edge", "strength", "quick-attack", "constrict", "dizzy-punch", "hyper-fang", "slash",
     "rapid-spin", "extreme-speed", "karate-chop", "jump-kick", "rolling-kick", "submission", "high-jump-kick", "mach-punch",
     "dynamic-punch", "vital-throw", "cross-chop", "rock-smash", "brick-break", "sky-uppercut", "superpower", "fire-punch",
-    "flame-wheel", "overheat", "ice-punch", "thunder-punch", "spark", "wing-attack", "peck", "drill-peck", "aerial-ace", "vine-whip",
-    "poison-fang", "bite", "thief", "crunch", "knock-off", "waterfall", "clamp", "crabhammer", "ancient-power", "lick", "astonish",
+    "flame-wheel", "covet", "feint-attack", "ice-punch", "thunder-punch", "spark", "wing-attack", "peck", "drill-peck", "aerial-ace", "vine-whip",
+    "poison-fang", "bite", "thief", "crunch", "knock-off", "waterfall", "clamp", "crabhammer", "lick", "astonish",
     "shadow-punch", "steel-wing", "iron-tail", "metal-claw", "meteor-mash", "megahorn", "leech-life", "dragon-claw",
     "skull-bash", "fly", "bounce", "dig", "dive", "double-slap", "comet-punch", "fury-attack", "fury-swipes", "double-kick",
     "needle-arm", "crush-claw", "leaf-blade", "blaze-kick", "poison-tail", "arm-thrust",
@@ -159,22 +161,26 @@ def resolve_abilities(pokemon, target_gen):
     for entry in past:
         slots.update({a["slot"]: a["ability"] for a in entry["abilities"]})
     # Slot 3 is the hidden ability, which only exists since Gen 5.
-    found = [slots[s] for s in (1, 2) if slots.get(s) and int(slots[s]["url"].rstrip("/").split("/")[-1]) <= LAST_GEN3_ABILITY]
+    found = [slots[s] for s in (1, 2) if slots.get(s) and int(slots[s]["url"].rstrip("/").split("/")[-1]) <= LAST_ABILITY]
     return [a["name"].upper().replace("-", "_") for a in found]
 
 
-def resolve_base_stats(pokemon):
+def resolve_base_stats(pokemon, target_gen):
+    """past_stats works like past_types, but an entry lists only the stats that changed after it."""
     stats = {STAT_NAMES[s["stat"]["name"]]: s["base_stat"] for s in pokemon["stats"]}
+    for entry in sorted(pokemon.get("past_stats", []), key=lambda e: gen_number(e["generation"]["name"]), reverse=True):
+        if gen_number(entry["generation"]["name"]) >= target_gen:
+            stats.update({STAT_NAMES[s["stat"]["name"]]: s["base_stat"] for s in entry["stats"]})
     missing = set(STAT_NAMES.values()) - set(stats)
     if missing:
         raise ValueError(f"{pokemon['name']}: missing stats {missing}")
     return stats
 
 
-def learnable_moves(pokemon, version_group):
+def learnable_moves(pokemon):
     return {m["move"]["name"] for m in pokemon["moves"]
             for d in m["version_group_details"]
-            if d["version_group"]["name"] == version_group and d["move_learn_method"]["name"] in LEARN_METHODS}
+            if d["version_group"]["name"] in LEARN_GROUPS and d["move_learn_method"]["name"] in LEARN_METHODS}
 
 
 def resolve_move_values(move, version_group):
@@ -215,7 +221,7 @@ def build_effects(move):
     name, meta = move["name"], move.get("meta") or {}
     category = (meta.get("category") or {}).get("name")
     status = move["damage_class"]["name"] == "status"
-    changes = GEN3_STAT_CHANGES.get(name)
+    changes = GEN5_STAT_CHANGES.get(name)
     if changes is None:
         changes = [(STAGE_NAMES[c["stat"]["name"]], c["change"]) for c in move.get("stat_changes") or []]
     effects = {}
@@ -226,7 +232,7 @@ def build_effects(move):
             effects["onUser"] = True
     if (meta.get("ailment") or {}).get("name") == "confusion":
         effects["confusionChance"] = 100 if status else meta.get("ailment_chance") or 100
-    if meta.get("flinch_chance") and name not in GEN3_NO_FLINCH:
+    if meta.get("flinch_chance"):
         effects["flinchChance"] = meta["flinch_chance"]
     if meta.get("crit_rate"):
         effects["critStage"] = meta["crit_rate"]
@@ -265,10 +271,10 @@ def build_move_row(move, version_group, target_gen):
     if category not in INCLUDED_CATEGORIES and name not in WEATHER_MOVES and name not in SPECIAL_MOVES:
         return None, f"category '{category}' not supported", []
     generation = gen_number(move["generation"]["name"])
-    if generation > target_gen:
+    if generation > min(target_gen, LAST_MOVE_GENERATION):
         return None, f"introduced in generation {generation}", []
 
-    values = resolve_move_values(move, version_group) | GEN3_VALUES.get(name, {})
+    values = resolve_move_values(move, version_group) | GEN5_VALUES.get(name, {})
     move_type = values["type"].upper()
     if move_type not in valid_types(target_gen):
         return None, f"type {move_type} does not exist in generation {target_gen}", []
@@ -294,15 +300,18 @@ def build_move_row(move, version_group, target_gen):
         elif chance == 0:
             chance = 100
 
+    if name in GEN5_AILMENTS:
+        ailment, chance = GEN5_AILMENTS[name]
+
     row = {"id": move["id"], "name": name, "generation": generation, "type": move_type, "power": power,
-           "accuracy": values["accuracy"], "pp": values["pp"], "priority": GEN3_PRIORITY.get(name, move.get("priority", 0)),
-           "ailment": ailment, "ailment_chance": chance, "recoil_divisor": recoil_divisor(meta), "effects": effects}
+           "accuracy": values["accuracy"], "pp": values["pp"], "priority": move.get("priority", 0),
+           "ailment": ailment, "ailment_chance": chance, "recoil_divisor": recoil_divisor(meta), "category": move["damage_class"]["name"].upper(), "effects": effects}
     return row, None, stripped
 
 
 def build_species_row(pokemon, target_gen):
     types = resolve_types(pokemon, target_gen)
-    stats = resolve_base_stats(pokemon)
+    stats = resolve_base_stats(pokemon, target_gen)
     return {"id": pokemon["id"], "dex_number": pokemon["id"], "name": pokemon["name"],
             "generation": generation_of_dex(pokemon["id"]), "primary_type": types[0],
             "secondary_type": types[1] if len(types) > 1 else None,
@@ -330,7 +339,7 @@ def insert_statement(table, columns, rows):
 SPECIES_COLS = ["id", "dex_number", "name", "generation", "primary_type", "secondary_type", "base_hp",
                 "base_attack", "base_defense", "base_sp_attack", "base_sp_defense", "base_speed", "abilities"]
 MOVE_COLS = ["id", "name", "generation", "type", "power", "accuracy", "pp", "priority", "ailment",
-             "ailment_chance", "recoil_divisor", "effects"]
+             "ailment_chance", "recoil_divisor", "category", "effects"]
 
 
 def load_seeded(migrations, before):
@@ -339,7 +348,7 @@ def load_seeded(migrations, before):
     number = lambda path: int(re.match(r"V(\d+)__", path.name).group(1))
     for path in sorted(migrations.glob("V*.sql"), key=number):
         sql = path.read_text(encoding="utf-8")
-        if number(path) < before and re.search(r"(CREATE|INSERT INTO|ALTER|UPDATE).*\b(moves|learnable_move|pokemon_species)\b", sql):
+        if number(path) < before and re.search(r"(CREATE|INSERT INTO|DELETE FROM|ALTER|UPDATE).*\b(moves|learnable_move|pokemon_species)\b", sql):
             con.executescript("\n".join(l for l in sql.splitlines() if not l.startswith("SELECT setval")))
 
     def rows(table, columns, json_column):
@@ -352,24 +361,24 @@ def load_seeded(migrations, before):
     return seeded
 
 
-def generate_sql(species_rows, move_rows, learn_rows, seeded, version_group, generated_on):
+def generate_sql(species_rows, move_rows, learn_rows, seeded, generated_on):
     """Only the difference from what is already seeded."""
     updates = []
-    for table, key, rows, json_column in (("pokemon_species", "species", species_rows, "abilities"), ("moves", "moves", move_rows, "effects")):
+    for table, key, rows in (("pokemon_species", "species", species_rows), ("moves", "moves", move_rows)):
         for row in rows:
             old = seeded[key].get(row["id"])
             if not old:
                 continue
-            if any(old[c] != row[c] for c in old if c != json_column):
-                raise ValueError(f"{row['name']}: base values changed since it was seeded; decide how to migrate that by hand")
-            if old[json_column] != row[json_column]:
-                updates.append(f"UPDATE {table} SET {json_column} = {sql_value(row[json_column])} WHERE id = {row['id']};   -- {row['name']}")
+            changed = [c for c in old if old[c] != row[c]]
+            if changed:
+                values = ", ".join(f"{c} = {sql_value(row[c])}" for c in changed)
+                updates.append(f"UPDATE {table} SET {values} WHERE id = {row['id']};   -- {row['name']}")
     new_species = [r for r in species_rows if r["id"] not in seeded["species"]]
     new_moves = [r for r in move_rows if r["id"] not in seeded["moves"]]
     new_learn = [r for r in learn_rows if (r["species_id"], r["move_id"], r["version_group"]) not in seeded["learnable"]]
 
     parts = [f"-- GENERATED by tools/generate_seed.py on {generated_on} from PokeAPI. Do not edit by hand.",
-             f"-- Data for '{version_group}' that earlier migrations do not have yet.", ""]
+             "-- Only what differs from the earlier migrations.", ""]
     parts += updates
     for table, columns, rows in (("pokemon_species", SPECIES_COLS, new_species), ("moves", MOVE_COLS, new_moves),
                                  ("learnable_move", ["species_id", "move_id", "version_group"], new_learn)):
@@ -414,7 +423,7 @@ def build_dataset(fetch_fn, dex_max, version_group, target_gen):
         if dex % 25 == 0:
             print(f"  fetched {dex}/{dex_max} species", file=sys.stderr)
 
-    learnsets = {dex: learnable_moves(p, version_group) for dex, p in pokemon_by_id.items()}
+    learnsets = {dex: learnable_moves(p) for dex, p in pokemon_by_id.items()}
     all_move_names = sorted(set().union(*learnsets.values()))
     print(f"  {len(all_move_names)} distinct moves to resolve", file=sys.stderr)
 
@@ -441,7 +450,7 @@ def build_dataset(fetch_fn, dex_max, version_group, target_gen):
         if [row["primary_type"]] + ([row["secondary_type"]] if row["secondary_type"] else []) != current:
             past_type_notes.append(f"{pokemon['name']}: {current} -> {row['primary_type']}/{row['secondary_type']}")
         species_rows.append(row)
-        learn_rows.extend({"species_id": dex, "move_id": mid, "version_group": version_group} for mid in kept)
+        learn_rows.extend({"species_id": dex, "move_id": mid, "version_group": LEARNSET} for mid in kept)
 
     used_ids = {r["move_id"] for r in learn_rows}
     final_moves = sorted((r for r in move_rows.values() if r["id"] in used_ids), key=lambda r: r["id"])
@@ -476,8 +485,8 @@ def sanity_warnings(report):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--dex-max", type=int, default=386)
-    parser.add_argument("--version-group", default="firered-leafgreen")
-    parser.add_argument("--target-gen", type=int, default=3)
+    parser.add_argument("--version-group", default="black-2-white-2")
+    parser.add_argument("--target-gen", type=int, default=5)
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
     parser.add_argument("--report", type=Path, default=DEFAULT_REPORT)
     args = parser.parse_args()
@@ -485,7 +494,7 @@ def main():
     print("Fetching from PokeAPI (cached in tools/.cache)...", file=sys.stderr)
     species, moves, learn, report = build_dataset(fetch, args.dex_max, args.version_group, args.target_gen)
     seeded = load_seeded(MIGRATIONS, before=int(re.match(r"V(\d+)__", args.out.name).group(1)))
-    args.out.write_text(generate_sql(species, moves, learn, seeded, args.version_group, datetime.date.today()), encoding="utf-8")
+    args.out.write_text(generate_sql(species, moves, learn, seeded, datetime.date.today()), encoding="utf-8")
     args.report.write_text(format_report(report), encoding="utf-8")
     print(f"Wrote {args.out}\nWrote {args.report}\n"
           f"{report['species']} species, {report['moves']} moves, {report['learnable']} learnset rows", file=sys.stderr)

@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 
 /** One test per kind of hook. Scripted RNG as in BattleEngineTest: 15, 15 = no crit, maximum roll. */
 class AbilityTest {
-    private final Gen3Rules rules = new Gen3Rules();
+    private final Gen5Rules rules = new Gen5Rules();
     private static final Move SPLASH = Move.status("splash", PokemonType.NORMAL, null, 40, StatusCondition.NONE);
     private static final Move TOUCH = attack("touch", PokemonType.NORMAL, new MoveEffects(null, false, 0, 0, 0, 0, 0, 0, true));
     private static final Move EARTHQUAKE = attack("earthquake", PokemonType.GROUND, null);
@@ -209,23 +209,58 @@ class AbilityTest {
 
     // ---------------------------------------------------------------- contact and the rest
 
-    @Test @DisplayName("Static needs contact and a 1 in 3 draw")
+    @Test @DisplayName("Static needs contact and a 30% draw")
     void contact() {
         BattlePokemon attacker = foe(TOUCH);
-        turn(battle(attacker, with(Ability.STATIC, SPLASH)), 15, 15, 1);
+        turn(battle(attacker, with(Ability.STATIC, SPLASH)), 15, 15, 30);
         assertEquals(StatusCondition.NONE, attacker.status());
-        turn(battle(attacker, with(Ability.STATIC, SPLASH)), 15, 15, 0);
+        turn(battle(attacker, with(Ability.STATIC, SPLASH)), 15, 15, 29);
         assertEquals(StatusCondition.PARALYSIS, attacker.status());
         turn(battle(foe(SURF), with(Ability.STATIC, SPLASH)), 15, 15);   // Surf does not touch: no draw
     }
 
-    @Test @DisplayName("Synchronize passes the status back, toxic as normal poison, and two of them do not loop")
+    @Test @DisplayName("Synchronize passes the same status back, and two of them do not loop")
     void synchronize() {
         Move toxic = Move.status("toxic", PokemonType.POISON, 100, 10, StatusCondition.BADLY_POISONED);
         BattlePokemon a = with(Ability.SYNCHRONIZE, PokemonType.NORMAL, 100, toxic), b = with(Ability.SYNCHRONIZE, SPLASH);
         turn(battle(a, b));
         assertEquals(StatusCondition.BADLY_POISONED, b.status());
-        assertEquals(StatusCondition.POISON, a.status());
+        assertEquals(StatusCondition.BADLY_POISONED, a.status());
+    }
+
+    @Test @DisplayName("Effect Spore: 11% sleep, 10% paralysis, 9% poison")
+    void effectSpore() {
+        List<StatusCondition> seen = new java.util.ArrayList<>();
+        for (int draw : new int[] {11, 20, 21, 29, 30}) {
+            BattlePokemon attacker = foe(TOUCH);
+            turn(battle(attacker, with(Ability.EFFECT_SPORE, SPLASH)), 15, 15, draw);
+            seen.add(attacker.status());
+        }
+        assertEquals(List.of(StatusCondition.PARALYSIS, StatusCondition.PARALYSIS, StatusCondition.POISON, StatusCondition.POISON, StatusCondition.NONE), seen);
+    }
+
+    @Test @DisplayName("Lightning Rod and Volt Absorb also take Electric status moves")
+    void electricImmunity() {
+        Move wave = Move.status("thunder-wave", PokemonType.ELECTRIC, null, 20, StatusCondition.PARALYSIS);
+        BattlePokemon rod = with(Ability.LIGHTNING_ROD, SPLASH), battery = with(Ability.VOLT_ABSORB, SPLASH);
+        battery.takeDamage(100);
+        turn(battle(foe(wave), rod));
+        turn(battle(foe(wave), battery));
+        assertEquals(List.of(StatusCondition.NONE, StatusCondition.NONE), List.of(rod.status(), battery.status()));
+        assertEquals(1, rod.stage(Stat.SP_ATTACK));
+        assertEquals(150, battery.currentHp());
+    }
+
+    @Test @DisplayName("Sturdy saves only a Pokemon at full HP; Stench makes 10% flinch")
+    void sturdyAndStench() {
+        Move huge = Move.damaging("huge", PokemonType.NORMAL, 2000, 100, 5);
+        BattlePokemon golem = with(Ability.STURDY, SPLASH);
+        Battle b = battle(foe(huge), golem);
+        assertEquals(1, count(turn(b, 15, 15), EventType.ABILITY));
+        assertEquals(1, golem.currentHp());
+        turn(b, 15, 15);
+        assertTrue(golem.isFainted());
+        assertTrue(turn(battle(with(Ability.STENCH, PokemonType.NORMAL, 100, TOUCH), foe(SPLASH)), 0, 15, 15, 9).stream().anyMatch(e -> e.message().contains("flinched")));
     }
 
     @Test @DisplayName("Liquid Ooze hurts whoever drains it")
@@ -314,7 +349,7 @@ class AbilityTest {
 
         BattlePokemon attacker = foe(TOUCH);
         turn(battle(attacker, with(Ability.ROUGH_SKIN, SPLASH)), 15, 15);
-        assertEquals(200 - 12, attacker.currentHp());
+        assertEquals(200 - 25, attacker.currentHp());
         BattlePokemon drainer = foe(new Move("leech-life", PokemonType.BUG, 40, 100, 9, 0, StatusCondition.NONE, 0, 4,
                 new MoveEffects(null, false, 0, 0, 0, 0, 50, 0, true)));
         drainer.takeDamage(195);

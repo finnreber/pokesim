@@ -8,7 +8,8 @@ public record PokemonSnapshot(int dexNumber, String name, List<PokemonType> type
                               StatBlock stats, List<MoveState> moves, int currentHp, StatusCondition status,
                               int sleepTurns, int toxicCounter, Map<Stat, Integer> stages, int confusionTurns,
                               Ability ownAbility, Ability ability, boolean entered, boolean fired,
-                              Item item, Integer committedMove, boolean recharging, Integer choiceMove, Conditions conditions) {
+                              Item item, Integer committedMove, boolean recharging, Integer choiceMove, Conditions conditions,
+                              int sleepLength) {
     public PokemonSnapshot {
         // Missing in battles saved before these existed.
         if (ownAbility == null) ownAbility = Ability.NONE;

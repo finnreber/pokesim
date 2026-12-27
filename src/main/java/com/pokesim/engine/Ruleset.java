@@ -1,10 +1,12 @@
 package com.pokesim.engine;
 
 /**
- * Everything that differs between generations lives behind this interface (Strategy pattern).
- * Adding Gen 4 later means writing a new implementation, not editing the engine.
+ * The numbers that differ between generations. The game always plays by the newest generation it contains.
  */
 public interface Ruleset {
+    /** Every Pokemon battles at this level. */
+    int LEVEL = 50;
+
     int generation();
 
     StatBlock computeStats(StatBlock base, int level);
@@ -37,7 +39,7 @@ public interface Ruleset {
     int weatherTurns();
     /** Success chance of Protect, Detect or Endure after this many successful ones in a row. */
     int guardPercent(int streak);
-    /** How often a move that hits 2 to 5 times hits, for a random number from 0 to 7. */
+    /** How often a move that hits 2 to 5 times hits, for a random number from 0 to 19. */
     int hits(int random);
     int minTrapTurns();
     int maxTrapTurns();

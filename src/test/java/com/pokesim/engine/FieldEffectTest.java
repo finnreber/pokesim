@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 
 /** Weather, multi-hit moves, Protect, Substitute, Leech Seed and trapping. Scripted RNG: 15, 15 = no crit, maximum roll. */
 class FieldEffectTest {
-    private final Gen3Rules rules = new Gen3Rules();
+    private final Gen5Rules rules = new Gen5Rules();
     private static final Move SPLASH = status("splash", null, null, 0);
     private static final Move HIT = Move.damaging("hit", PokemonType.NORMAL, 40, 100, 20);
     private static final Move RAIN = status("rain-dance", Weather.RAIN, null, 0), SUN = status("sunny-day", Weather.SUN, null, 0),
@@ -31,6 +31,10 @@ class FieldEffectTest {
 
     private static Move attack(String name, PokemonType type, MoveEffects effects) {
         return new Move(name, type, 40, 100, 20, 0, StatusCondition.NONE, 0, 0, effects);
+    }
+
+    private static Move split(MoveCategory category) {
+        return new Move("split", PokemonType.PSYCHIC, 40, 100, 20, 0, StatusCondition.NONE, 0, 0, null, category);
     }
 
     private static BattlePokemon fast(Move... moves) { return mon("fast", PokemonType.PSYCHIC, 100, moves); }
@@ -74,8 +78,8 @@ class FieldEffectTest {
     @Test @DisplayName("rain and sun change Water, Fire, Thunder and Solar Beam")
     void rainAndSun() {
         Move surf = attack("surf", PokemonType.WATER, null), ember = attack("ember", PokemonType.FIRE, null), beam = attack("solar-beam", PokemonType.GRASS, null);
-        assertEquals(List.of(19, 27, 10), List.of(damage(surf, Weather.NONE), damage(surf, Weather.RAIN), damage(surf, Weather.SUN)));
-        assertEquals(List.of(10, 27), List.of(damage(ember, Weather.RAIN), damage(ember, Weather.SUN)));
+        assertEquals(List.of(19, 28, 9), List.of(damage(surf, Weather.NONE), damage(surf, Weather.RAIN), damage(surf, Weather.SUN)));
+        assertEquals(List.of(9, 28), List.of(damage(ember, Weather.RAIN), damage(ember, Weather.SUN)));
         assertEquals(List.of(19, 10, 10), List.of(damage(beam, Weather.SUN), damage(beam, Weather.RAIN), damage(beam, Weather.HAIL)));
         Move thunder = Move.damaging("thunder", PokemonType.ELECTRIC, 120, 70, 10);
         assertNull(Weather.RAIN.accuracy(thunder));
@@ -120,6 +124,23 @@ class FieldEffectTest {
         assertEquals(Weather.NONE, calm.activeWeather());
     }
 
+    @Test @DisplayName("sandstorm raises the Sp. Def of Rock types, Blizzard cannot miss in hail, and Growth is doubled in sun")
+    void weatherExtras() {
+        DamageCalculator calculator = new DamageCalculator(rules);
+        BattlePokemon rock = mon("rock", PokemonType.ROCK, 50, SPLASH);
+        Move gust = split(MoveCategory.SPECIAL), slap = split(MoveCategory.PHYSICAL);
+        BattlePokemon attacker = mon("attacker", PokemonType.NORMAL, 50, SPLASH);
+        assertEquals(List.of(19, 13, 19), List.of(calculator.calculate(attacker, rock, gust, false, 100, Weather.NONE),
+                calculator.calculate(attacker, rock, gust, false, 100, Weather.SANDSTORM), calculator.calculate(attacker, rock, slap, false, 100, Weather.SANDSTORM)));
+        assertNull(Weather.HAIL.accuracy(Move.damaging("blizzard", PokemonType.ICE, 120, 70, 5)));
+
+        Move growth = new Move("growth", PokemonType.NORMAL, 0, null, 40, 0, StatusCondition.NONE, 0, 0,
+                new MoveEffects(List.of(new StatChange(Stat.ATTACK, 1), new StatChange(Stat.SP_ATTACK, 1)), true, 100, 0, 0, 0, 0, 0));
+        BattlePokemon plant = slow(growth);
+        turn(battle(fast(SUN), plant));
+        assertEquals(List.of(2, 2), List.of(plant.stage(Stat.ATTACK), plant.stage(Stat.SP_ATTACK)));
+    }
+
     @Test @DisplayName("Moonlight heals 1/2, 2/3 in sun and 1/4 in rain")
     void weatherHealing() {
         Move moonlight = new Move("moonlight", PokemonType.NORMAL, 0, null, 5, 0, StatusCondition.NONE, 0, 0,
@@ -137,8 +158,8 @@ class FieldEffectTest {
 
     @Test @DisplayName("2 to 5 hits, each with its own critical hit and damage roll")
     void multiHit() {
-        assertEquals(List.of(2, 2, 2, 3, 3, 3, 4, 5), IntStream.range(0, 8).map(rules::hits).boxed().toList());
-        List<BattleEvent> events = turn(battle(fast(FURY), slow(SPLASH)), 3, 15, 15, 0, 15, 15, 15);
+        assertEquals(List.of(2, 3, 4, 5), IntStream.of(0, 7, 14, 17).map(rules::hits).boxed().toList());
+        List<BattleEvent> events = turn(battle(fast(FURY), slow(SPLASH)), 7, 15, 15, 0, 15, 15, 15);
         assertEquals(3, count(events, EventType.DAMAGE));
         assertEquals(1, count(events, EventType.CRITICAL_HIT));
         assertEquals(3, first(events, EventType.MULTI_HIT).value());
@@ -149,7 +170,7 @@ class FieldEffectTest {
     void multiHitStops() {
         BattlePokemon weak = slow(SPLASH);
         weak.takeDamage(190);
-        List<BattleEvent> events = turn(battle(fast(FURY), weak), 7, 15, 15);
+        List<BattleEvent> events = turn(battle(fast(FURY), weak), 17, 15, 15);
         assertEquals(1, first(events, EventType.MULTI_HIT).value());
         assertEquals(1, count(events, EventType.FAINTED));
 
@@ -175,7 +196,7 @@ class FieldEffectTest {
         turn(b);                                                                      // certain again
         pick(b, 0, 1, 15, 15);
         assertEquals(0, guard.conditions().guardStreak());
-        assertEquals(List.of(100, 50, 25, 12, 12), IntStream.range(0, 5).map(rules::guardPercent).boxed().toList());
+        assertEquals(List.of(100, 50, 25, 12, 6), IntStream.range(0, 5).map(rules::guardPercent).boxed().toList());
     }
 
     @Test @DisplayName("Protect fails for whoever moves last, and does not stop moves that only help the foe")
@@ -233,15 +254,17 @@ class FieldEffectTest {
         assertEquals(175, greedy.currentHp());
     }
 
-    @Test @DisplayName("Fire Spin hurts for 2 to 5 turns and keeps the target in until then")
+    @Test @DisplayName("Fire Spin hurts for 4 or 5 turns and keeps the target in until then")
     void trapping() {
         BattlePokemon victim = slow(SPLASH);
         Battle b = battle(List.of(fast(WRAP, SPLASH), fast(SPLASH)), List.of(victim, slow(SPLASH)));
-        List<BattleEvent> events = turn(b, 15, 15, 0);                                // the shortest: 2 turns
+        List<BattleEvent> events = turn(b, 15, 15, 0);                                // the shortest: 4 turns
         assertTrue(first(events, EventType.TRAPPED).message().contains("Fire Spin"));
         assertEquals(12, first(events, EventType.RESIDUAL_DAMAGE).value());
         BattleEngine engine = new BattleEngine(rules, new ScriptedRandom());
         assertThrows(IllegalActionException.class, () -> engine.validate(b, Side.P2, new Action.Switch(1)));
+        pick(b, 1, 0);
+        pick(b, 1, 0);
         assertEquals(1, count(pick(b, 1, 0), EventType.FREED));
         engine.validate(b, Side.P2, new Action.Switch(1));
 

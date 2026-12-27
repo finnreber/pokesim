@@ -43,7 +43,7 @@ public record MoveEffects(List<StatChange> statChanges, boolean onUser, int stat
     }
 
     public boolean multiHit() { return maxHits > 1; }
-    /** 2 to 5 hits average 3, because 2 and 3 are three times as likely as 4 and 5. */
+    /** 2 to 5 hits average about 3, because 2 and 3 are the most likely. */
     public double averageHits() { return !multiHit() ? 1 : minHits == maxHits ? minHits : 3; }
 
     /** In words, for players and for the AI's prompt. */

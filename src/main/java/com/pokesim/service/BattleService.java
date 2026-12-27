@@ -111,13 +111,12 @@ public class BattleService {
         return view(entity, userId);
     }
 
-    /** Starts at once: the AI gets a random legal team with as many Pokemon as yours, at your highest level. */
+    /** Starts at once: the AI gets a random legal team with as many Pokemon as yours. */
     @Transactional
     public BattleView createVsAi(UUID userId, UUID teamId) {
         TeamEntity team = ownedTeam(userId, teamId);
-        int level = team.getMembers().stream().mapToInt(TeamMemberEntity::getLevel).max().orElseThrow();
         Battle battle = new Battle(buildSide(Side.P1, team),
-                randomTeams.side(Side.P2, team.getMembers().size(), level, new Random(SEEDS.nextLong())));
+                randomTeams.side(Side.P2, team.getMembers().size(), new Random(SEEDS.nextLong())));
         long seed = SEEDS.nextLong();
         List<BattleEvent> opening = new BattleEngine(rules, rngForTurn(seed, 0)).begin(battle);
         BattleState state = new BattleState(BattleSnapshots.capture(battle), null, null);
@@ -379,7 +378,7 @@ public class BattleService {
         List<BattlePokemon> party = new ArrayList<>();
         for (TeamMemberEntity member : team.getMembers()) {
             List<Move> memberMoves = member.getMoveIds().stream().map(mid -> byId.get(mid).toEngine()).toList();
-            party.add(BattlePokemon.create(EngineMapper.species(member.getSpecies()), member.getLevel(), memberMoves,
+            party.add(BattlePokemon.create(EngineMapper.species(member.getSpecies()), Ruleset.LEVEL, memberMoves,
                     member.getAbility(), member.getItem(), rules));
         }
         return new BattleSide(id, party);

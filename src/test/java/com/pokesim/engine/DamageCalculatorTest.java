@@ -7,11 +7,11 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * Every expected number here is worked out by hand from the Gen 3 formula:
- * base = floor(floor((2L/5 + 2) * Power * A / D) / 50); burn halves; +2; crit x2; roll/100; STAB x1.5; type x.
+ * Every expected number here is worked out by hand from the Gen 5 formula:
+ * base = floor(floor((2L/5 + 2) * Power * A / D) / 50) + 2; weather; crit x2; roll/100; STAB x1.5; type x; burn halves.
  */
 class DamageCalculatorTest {
-    private final DamageCalculator calc = new DamageCalculator(new Gen3Rules());
+    private final DamageCalculator calc = new DamageCalculator(new Gen5Rules());
     private static final Move FLAMETHROWER = Move.damaging("Flamethrower", PokemonType.FIRE, 95, 100, 15);
 
     // Level 50: (2*50/5 + 2) = 22.  22*95*100/80 = 2612 -> /50 = 52 -> +2 = 54.
@@ -43,14 +43,14 @@ class DamageCalculatorTest {
         assertEquals(108, calc.calculate(normalAttacker, grassTarget(), FLAMETHROWER, false, 100));
     }
 
-    @Test @DisplayName("burn halves PHYSICAL damage: 35 -> 17 -> 19 instead of 37")
+    @Test @DisplayName("burn halves PHYSICAL damage: 37 -> 18 (18.5 rounds down)")
     void burnHalvesPhysical() {
         Move karateChop = Move.damaging("Karate Chop", PokemonType.FIGHTING, 80, 100, 25);
         BattlePokemon attacker = mon("Machop", PokemonType.NORMAL, 100, karateChop);
         BattlePokemon target = mon("Squirtle", PokemonType.WATER, 100, Fixtures.TACKLE);
         assertEquals(37, calc.calculate(attacker, target, karateChop, false, 100));
         attacker.setStatus(StatusCondition.BURN);
-        assertEquals(19, calc.calculate(attacker, target, karateChop, false, 100));
+        assertEquals(18, calc.calculate(attacker, target, karateChop, false, 100));
     }
 
     @Test @DisplayName("burn does NOT halve special damage")

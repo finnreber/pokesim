@@ -22,13 +22,13 @@ public record PokemonView(int dexNumber, String species, List<String> types, int
         return new PokemonView(p.dexNumber(), p.name(), types(p).stream().map(Enum::name).toList(), p.level(), p.currentHp(),
                 p.stats().hp(), p.status().name(), p.currentHp() <= 0, p.stages(), p.confusionTurns() > 0, AbilityView.of(p.ability()),
                 own ? ItemView.of(p.item()) : null, p.outOfReach(), conditions(p.conditions()),
-                own ? p.moves().stream().map(m -> new MoveView(m.name(), m.type().name(), m.power(), m.pp(), m.maxPp(), m.describe())).toList() : null);
+                own ? p.moves().stream().map(m -> new MoveView(m.name(), m.type().name(), m.category(), m.power(), m.pp(), m.maxPp(), m.describe())).toList() : null);
     }
 
     /** As it entered the battle, worked out from any later state. For replays, so moves and item stay hidden. */
     public static PokemonView atStart(PokemonSnapshot p) {
         return of(new PokemonSnapshot(p.dexNumber(), p.name(), p.types(), p.baseStats(), p.level(), p.stats(), p.moves(), p.stats().hp(),
-                StatusCondition.NONE, 0, 0, Map.of(), 0, p.ownAbility(), p.ownAbility(), false, false, Item.NONE, null, false, null, Conditions.NONE), false);
+                StatusCondition.NONE, 0, 0, Map.of(), 0, p.ownAbility(), p.ownAbility(), false, false, Item.NONE, null, false, null, Conditions.NONE, 0), false);
     }
 
     private static List<PokemonType> types(PokemonSnapshot p) {

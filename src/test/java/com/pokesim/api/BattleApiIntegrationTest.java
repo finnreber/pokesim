@@ -28,7 +28,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 class BattleApiIntegrationTest extends IntegrationTestBase {
     private static final String AUTH = "Authorization";
-    private static final String VERSION_GROUP = "firered-leafgreen";
+    private static final String VERSION_GROUP = "gen-5";
 
     @Autowired MoveRepository moves;
 
@@ -44,7 +44,7 @@ class BattleApiIntegrationTest extends IntegrationTestBase {
 
     private String teamJson(String name, int... dexNumbers) {
         String members = java.util.Arrays.stream(dexNumbers).mapToObj(dex ->
-                "{\"dexNumber\":" + dex + ",\"level\":50,\"moveIds\":["
+                "{\"dexNumber\":" + dex + ",\"moveIds\":["
                         + damagingMoves(dex, 2).stream().map(String::valueOf).collect(Collectors.joining(",")) + "]}")
                 .collect(Collectors.joining(","));
         return "{\"name\":\"" + name + "\",\"members\":[" + members + "]}";

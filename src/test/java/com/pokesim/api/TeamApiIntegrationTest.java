@@ -21,7 +21,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 class TeamApiIntegrationTest extends IntegrationTestBase {
     private static final String AUTH = "Authorization";
-    private static final String VERSION_GROUP = "firered-leafgreen";
+    private static final String VERSION_GROUP = "gen-5";
 
     @Autowired MoveRepository moves;
 
@@ -36,8 +36,8 @@ class TeamApiIntegrationTest extends IntegrationTestBase {
         return moves.findAll().stream().filter(m -> m.getName().equals(name)).findFirst().orElseThrow().getId();
     }
 
-    private static String member(int dex, int level, List<Integer> moveIds) {
-        return "{\"dexNumber\":" + dex + ",\"level\":" + level + ",\"moveIds\":["
+    private static String member(int dex, List<Integer> moveIds) {
+        return "{\"dexNumber\":" + dex + ",\"moveIds\":["
                 + moveIds.stream().map(String::valueOf).collect(Collectors.joining(",")) + "]}";
     }
 
@@ -52,7 +52,7 @@ class TeamApiIntegrationTest extends IntegrationTestBase {
     }
 
     private String pikachuTeam(String name) {
-        return team(name, member(25, 50, legalMoves(25, 4)));
+        return team(name, member(25, legalMoves(25, 4)));
     }
 
     // ------------------------------------------------------------------ creating
@@ -62,14 +62,13 @@ class TeamApiIntegrationTest extends IntegrationTestBase {
         String token = registerAndLogin();
         List<Integer> ids = legalMoves(25, 4);
         mvc.perform(post("/api/v1/teams").header(AUTH, bearer(token)).contentType(JSON)
-                        .content(team("Kanto Squad", member(25, 50, ids))))
+                        .content(team("Kanto Squad", member(25, ids))))
                 .andExpect(status().isCreated())
                 .andExpect(header().string("Location", containsString("/api/v1/teams/")))
                 .andExpect(jsonPath("$.id").isNotEmpty())
                 .andExpect(jsonPath("$.name").value("Kanto Squad"))
                 .andExpect(jsonPath("$.members.length()").value(1))
                 .andExpect(jsonPath("$.members[0].species").value("pikachu"))
-                .andExpect(jsonPath("$.members[0].level").value(50))
                 .andExpect(jsonPath("$.members[0].moves.length()").value(4))
                 .andExpect(jsonPath("$.members[0].moves[0].id").value(ids.get(0)))
                 .andExpect(jsonPath("$.members[0].moves[0].name").isNotEmpty());
@@ -80,7 +79,7 @@ class TeamApiIntegrationTest extends IntegrationTestBase {
         String token = registerAndLogin();
         int[] dex = {1, 4, 7, 25, 39, 52};   // bulbasaur, charmander, squirtle, pikachu, jigglypuff, meowth
         String[] members = new String[6];
-        for (int i = 0; i < 6; i++) members[i] = member(dex[i], 50, legalMoves(dex[i], 2));
+        for (int i = 0; i < 6; i++) members[i] = member(dex[i], legalMoves(dex[i], 2));
         mvc.perform(post("/api/v1/teams").header(AUTH, bearer(token)).contentType(JSON).content(team("Party", members)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.members.length()").value(6))
@@ -100,7 +99,7 @@ class TeamApiIntegrationTest extends IntegrationTestBase {
     void illegalMove() throws Exception {
         String token = registerAndLogin();
         mvc.perform(post("/api/v1/teams").header(AUTH, bearer(token)).contentType(JSON)
-                        .content(team("Bad", member(25, 50, List.of(moveId("surf"))))))
+                        .content(team("Bad", member(25, List.of(moveId("surf"))))))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.status").value(422))
                 .andExpect(jsonPath("$.errors[0]").value(containsString("pikachu cannot learn")));
@@ -111,7 +110,7 @@ class TeamApiIntegrationTest extends IntegrationTestBase {
         String token = registerAndLogin();
         int tackleLike = legalMoves(25, 1).get(0);
         mvc.perform(post("/api/v1/teams").header(AUTH, bearer(token)).contentType(JSON)
-                        .content(team("Bad", member(999, 50, List.of(1)), member(25, 50, List.of(tackleLike, tackleLike)))))
+                        .content(team("Bad", member(999, List.of(1)), member(25, List.of(tackleLike, tackleLike)))))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.errors.length()").value(2))
                 .andExpect(jsonPath("$.errors[0]").value(containsString("members[0]: species 999")))
@@ -124,15 +123,13 @@ class TeamApiIntegrationTest extends IntegrationTestBase {
     void structuralValidation() throws Exception {
         String token = registerAndLogin();
         List<Integer> four = legalMoves(25, 4);
-        String ok = member(25, 50, four);
+        String ok = member(25, four);
         String[] bad = {
                 team("No members"),                                                             // 0 members
                 team("Seven", ok, ok, ok, ok, ok, ok, ok),                                       // 7 members
-                team("Level", member(25, 101, four)),                                            // level too high
-                team("Level zero", member(25, 0, four)),
                 team("", ok),                                                                    // blank name
-                team("Five moves", member(25, 50, List.of(1, 2, 3, 4, 5))),                     // > 4 moves
-                team("No moves", member(25, 50, List.of())),
+                team("Five moves", member(25, List.of(1, 2, 3, 4, 5))),                     // > 4 moves
+                team("No moves", member(25, List.of())),
         };
         for (String json : bad) {
             mvc.perform(post("/api/v1/teams").header(AUTH, bearer(token)).contentType(JSON).content(json))
@@ -168,7 +165,7 @@ class TeamApiIntegrationTest extends IntegrationTestBase {
         String token = registerAndLogin();
         String teamId = createTeam(token, pikachuTeam("Evolving"));
 
-        String update = team("Evolved", member(6, 60, legalMoves(6, 3)), member(25, 55, legalMoves(25, 2)));
+        String update = team("Evolved", member(6, legalMoves(6, 3)), member(25, legalMoves(25, 2)));
         mvc.perform(put("/api/v1/teams/" + teamId).header(AUTH, bearer(token)).contentType(JSON).content(update))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value("Evolved"))
@@ -177,7 +174,6 @@ class TeamApiIntegrationTest extends IntegrationTestBase {
         mvc.perform(get("/api/v1/teams/" + teamId).header(AUTH, bearer(token)))
                 .andExpect(jsonPath("$.members.length()").value(2))
                 .andExpect(jsonPath("$.members[0].species").value("charizard"))
-                .andExpect(jsonPath("$.members[0].level").value(60))
                 .andExpect(jsonPath("$.members[1].species").value("pikachu"))
                 .andExpect(jsonPath("$.members[1].moves.length()").value(2));
     }
@@ -187,7 +183,7 @@ class TeamApiIntegrationTest extends IntegrationTestBase {
         String token = registerAndLogin();
         String teamId = createTeam(token, pikachuTeam("Stable"));
         mvc.perform(put("/api/v1/teams/" + teamId).header(AUTH, bearer(token)).contentType(JSON)
-                        .content(team("Broken", member(25, 50, List.of(moveId("surf"))))))
+                        .content(team("Broken", member(25, List.of(moveId("surf"))))))
                 .andExpect(status().isUnprocessableEntity());
         mvc.perform(get("/api/v1/teams/" + teamId).header(AUTH, bearer(token)))
                 .andExpect(jsonPath("$.name").value("Stable"))
@@ -251,7 +247,7 @@ class TeamApiIntegrationTest extends IntegrationTestBase {
     @Test @DisplayName("a member's ability: chosen, defaulted to the first, or refused when the species cannot have it")
     void abilities() throws Exception {
         String token = registerAndLogin();
-        String plain = member(59, 50, legalMoves(59, 1));   // Arcanine: Intimidate or Flash Fire
+        String plain = member(59, legalMoves(59, 1));   // Arcanine: Intimidate or Flash Fire
         String chosen = plain.replaceFirst("\\{", "{\"ability\":\"FLASH_FIRE\",");
         mvc.perform(post("/api/v1/teams").header(AUTH, bearer(token)).contentType(JSON).content(team("Dogs", plain, chosen)))
                 .andExpect(status().isCreated())
@@ -269,7 +265,7 @@ class TeamApiIntegrationTest extends IntegrationTestBase {
                 .andExpect(jsonPath("$[?(@.name == 'LEFTOVERS')].kind").value("OTHER"))
                 .andExpect(jsonPath("$[?(@.name == 'NONE')]").isEmpty());
         String token = registerAndLogin();
-        String plain = member(59, 50, legalMoves(59, 1));
+        String plain = member(59, legalMoves(59, 1));
         String holding = plain.replaceFirst("\\{", "{\"item\":\"LEFTOVERS\",");
         mvc.perform(post("/api/v1/teams").header(AUTH, bearer(token)).contentType(JSON).content(team("Dogs", plain, holding)))
                 .andExpect(status().isCreated())

@@ -38,9 +38,6 @@ public class TeamMemberEntity {
     @JoinColumn(name = "species_id", nullable = false)
     private SpeciesEntity species;
 
-    @Column(nullable = false)
-    private int level;
-
     /** Null means the species' first ability. */
     @Enumerated(EnumType.STRING)
     private Ability ability;
@@ -58,11 +55,10 @@ public class TeamMemberEntity {
 
     protected TeamMemberEntity() { }
 
-    public TeamMemberEntity(TeamEntity team, int position, SpeciesEntity species, int level, Ability ability, Item item, List<Integer> moveIds) {
+    public TeamMemberEntity(TeamEntity team, int position, SpeciesEntity species, Ability ability, Item item, List<Integer> moveIds) {
         this.team = team;
         this.position = position;
         this.species = species;
-        this.level = level;
         this.ability = ability;
         this.item = item == Item.NONE ? null : item;
         this.moveIds = new ArrayList<>(moveIds);
@@ -72,7 +68,6 @@ public class TeamMemberEntity {
     public TeamEntity getTeam() { return team; }
     public int getPosition() { return position; }
     public SpeciesEntity getSpecies() { return species; }
-    public int getLevel() { return level; }
     public Ability getAbility() { return ability != null ? ability : species.getAbilities().getFirst(); }
     public Item getItem() { return item == null ? Item.NONE : item; }
     public List<Integer> getMoveIds() { return moveIds; }

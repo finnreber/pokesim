@@ -38,7 +38,7 @@ public class AiOpponent {
     private static final double SWITCH_DISCOUNT = 0.4;
     private static final int MAX_COMMENT = 160;
     private static final String SYSTEM = """
-            You are a rival trainer in a Pokemon singles battle with Generation 3 rules. Both sides act at the same time, \
+            You are a rival trainer in a Pokemon singles battle with Generation 5 rules. Both sides act at the same time, \
             so you do not know your opponent's choice. Pick the option most likely to win the battle. \
             Reply with JSON: "choice" is the option number, "comment" is one short sentence to your opponent \
             (under 100 characters, friendly rivalry, say why you chose it, do not mention option numbers).""";
