@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, ApiError, type Battle, type BattleEvent, eventsSince, watchBattle } from '../api'
 import { type Field, fieldOf, pretty, readable, sentence } from '../replay'
-import { playEffect, setTension, startMusic } from '../sound'
+import { playEffect } from '../sound'
 import { Log, SoundControls, Stage, useStage } from '../Stage'
 import { ErrorText, Sprite, typeColor } from '../ui'
 
@@ -59,12 +59,6 @@ export function BattlePage({ id }: { id: string }) {
 
   // Against a human, listen for changes, on your own turn too: they may give up. The AI answers within the request.
   const live = !!battle && !battle.ai && battle.phase !== 'FINISHED'
-  const fighting = !!battle?.opponent && battle.phase !== 'FINISHED'
-  useEffect(() => (fighting ? startMusic() : undefined), [fighting])
-  const mon = battle?.you.team[battle.you.activeIndex]
-  const inDanger = !!mon && mon.currentHp > 0 && mon.currentHp * 4 <= mon.maxHp
-  useEffect(() => { setTension(inDanger); return () => setTension(false) }, [inDanger])
-
   const free = () => {
     busy.current = false
     if (missed.current) { missed.current = false; setTimeout(() => latestPoll.current()) }
