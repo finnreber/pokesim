@@ -1,6 +1,6 @@
 Species seeded: 384
 Moves seeded: 244
-Learnset rows: 10503
+Learnset rows: 14360
 
 Species excluded (no supported moves): ['ditto', 'smeargle']
 
@@ -28,111 +28,281 @@ Moves seeded with secondary effects STRIPPED (engine cannot model them yet):
   tri-attack: ailment 'unknown'
 
 Moves excluded:
+  acid-spray: introduced in generation 5
+  acrobatics: introduced in generation 5
+  acupressure: category 'unique' not supported
+  after-you: category 'unique' not supported
+  air-slash: introduced in generation 4
+  ally-switch: category 'unique' not supported
+  aqua-jet: introduced in generation 4
+  aqua-ring: category 'unique' not supported
+  aqua-tail: introduced in generation 4
   aromatherapy: category 'unique' not supported
   assist: category 'unique' not supported
+  assurance: introduced in generation 4
   attract: status move with unsupported effect (infatuation)
+  aura-sphere: introduced in generation 4
+  autotomize: introduced in generation 5
+  avalanche: introduced in generation 4
   baton-pass: category 'unique' not supported
   beat-up: engine does not support this mechanic yet (blocklist)
   belly-drum: category 'unique' not supported
+  bestow: category 'unique' not supported
   bide: engine does not support this mechanic yet (blocklist)
+  brave-bird: introduced in generation 4
+  brine: introduced in generation 4
+  bug-bite: introduced in generation 4
+  bug-buzz: introduced in generation 4
+  bulldoze: introduced in generation 5
+  bullet-punch: introduced in generation 4
   camouflage: category 'unique' not supported
+  captivate: introduced in generation 4
   charge: engine does not support this mechanic yet (blocklist)
+  charge-beam: introduced in generation 4
+  chip-away: introduced in generation 5
+  circle-throw: introduced in generation 5
+  clear-smog: introduced in generation 5
+  close-combat: introduced in generation 4
+  coil: introduced in generation 5
   conversion: category 'unique' not supported
   conversion-2: category 'unique' not supported
+  copycat: category 'unique' not supported
+  cotton-guard: introduced in generation 5
+  cross-poison: introduced in generation 4
   curse: category 'unique' not supported
+  dark-pulse: introduced in generation 4
+  defog: category 'unique' not supported
   destiny-bond: category 'unique' not supported
   disable: category 'unique' not supported
+  discharge: introduced in generation 4
   doom-desire: engine does not support this mechanic yet (blocklist)
+  double-hit: introduced in generation 4
+  draco-meteor: introduced in generation 4
+  dragon-pulse: introduced in generation 4
   dragon-rage: no fixed base power
+  dragon-rush: introduced in generation 4
+  dragon-tail: introduced in generation 5
+  drain-punch: introduced in generation 4
   dream-eater: engine does not support this mechanic yet (blocklist)
+  drill-run: introduced in generation 5
+  dual-chop: introduced in generation 5
+  earth-power: introduced in generation 4
+  echoed-voice: introduced in generation 5
+  electro-ball: introduced in generation 5
+  electroweb: introduced in generation 5
+  embargo: introduced in generation 4
   encore: category 'unique' not supported
   endeavor: no fixed base power
+  energy-ball: introduced in generation 4
+  entrainment: category 'unique' not supported
   eruption: engine does not support this mechanic yet (blocklist)
   explosion: engine does not support this mechanic yet (blocklist)
   facade: engine does not support this mechanic yet (blocklist)
   fake-out: engine does not support this mechanic yet (blocklist)
   false-swipe: engine does not support this mechanic yet (blocklist)
+  feint: introduced in generation 4
+  final-gambit: introduced in generation 5
+  fire-fang: introduced in generation 4
+  fire-pledge: introduced in generation 5
   fissure: category 'ohko' not supported
   flail: engine does not support this mechanic yet (blocklist)
+  flame-burst: introduced in generation 5
+  flame-charge: introduced in generation 5
+  flare-blitz: introduced in generation 4
+  flash-cannon: introduced in generation 4
+  fling: introduced in generation 4
+  focus-blast: introduced in generation 4
   focus-energy: category 'unique' not supported
   focus-punch: engine does not support this mechanic yet (blocklist)
   follow-me: category 'unique' not supported
+  force-palm: introduced in generation 4
   foresight: status move with unsupported effect (no-type-immunity)
+  foul-play: introduced in generation 5
+  frost-breath: introduced in generation 5
   frustration: engine does not support this mechanic yet (blocklist)
   fury-cutter: engine does not support this mechanic yet (blocklist)
   future-sight: engine does not support this mechanic yet (blocklist)
+  gastro-acid: category 'unique' not supported
+  giga-impact: introduced in generation 4
+  grass-knot: introduced in generation 4
+  grass-pledge: introduced in generation 5
+  gravity: category 'whole-field-effect' not supported
   grudge: category 'unique' not supported
+  guard-split: category 'unique' not supported
+  guard-swap: category 'unique' not supported
   guillotine: category 'ohko' not supported
+  gunk-shot: introduced in generation 4
+  gyro-ball: introduced in generation 4
+  hammer-arm: introduced in generation 4
   haze: category 'whole-field-effect' not supported
+  head-smash: introduced in generation 4
   heal-bell: category 'unique' not supported
+  heal-block: introduced in generation 4
+  heal-pulse: introduced in generation 5
+  healing-wish: category 'unique' not supported
+  heart-stamp: introduced in generation 5
+  heavy-slam: introduced in generation 5
   helping-hand: category 'unique' not supported
+  hex: introduced in generation 5
+  hone-claws: introduced in generation 5
   horn-drill: category 'ohko' not supported
+  hurricane: introduced in generation 5
   ice-ball: engine does not support this mechanic yet (blocklist)
+  ice-fang: introduced in generation 4
+  ice-shard: introduced in generation 4
+  icicle-crash: introduced in generation 5
   imprison: category 'unique' not supported
+  incinerate: introduced in generation 5
+  inferno: introduced in generation 5
   ingrain: status move with unsupported effect (ingrain)
+  iron-head: introduced in generation 4
+  last-resort: introduced in generation 4
+  lava-plume: introduced in generation 4
+  leaf-storm: introduced in generation 4
+  leaf-tornado: introduced in generation 5
   light-screen: category 'field-effect' not supported
   lock-on: category 'unique' not supported
   low-kick: no fixed base power
+  low-sweep: introduced in generation 5
+  lucky-chant: category 'field-effect' not supported
   magic-coat: category 'unique' not supported
+  magic-room: category 'whole-field-effect' not supported
+  magnet-bomb: introduced in generation 4
+  magnet-rise: category 'unique' not supported
   magnitude: engine does not support this mechanic yet (blocklist)
+  me-first: introduced in generation 4
   memento: category 'unique' not supported
+  metal-burst: introduced in generation 4
   metronome: category 'unique' not supported
   mimic: category 'unique' not supported
   mind-reader: category 'unique' not supported
+  miracle-eye: introduced in generation 4
   mirror-move: category 'unique' not supported
+  mirror-shot: introduced in generation 4
   mist: category 'field-effect' not supported
+  mud-bomb: introduced in generation 4
   mud-sport: category 'whole-field-effect' not supported
+  nasty-plot: introduced in generation 4
+  natural-gift: introduced in generation 4
   nature-power: category 'unique' not supported
   night-shade: no fixed base power
+  night-slash: introduced in generation 4
   nightmare: status move with unsupported effect (nightmare)
   odor-sleuth: status move with unsupported effect (no-type-immunity)
+  ominous-wind: introduced in generation 4
   outrage: engine does not support this mechanic yet (blocklist)
   pain-split: category 'unique' not supported
+  payback: introduced in generation 4
   perish-song: status move with unsupported effect (perish-song)
   petal-dance: engine does not support this mechanic yet (blocklist)
+  pluck: introduced in generation 4
+  poison-jab: introduced in generation 4
+  power-gem: introduced in generation 4
+  power-split: category 'unique' not supported
+  power-swap: category 'unique' not supported
+  power-trick: category 'unique' not supported
+  power-whip: introduced in generation 4
   present: engine does not support this mechanic yet (blocklist)
   psych-up: category 'unique' not supported
+  psycho-cut: introduced in generation 4
+  psycho-shift: category 'unique' not supported
+  psyshock: introduced in generation 5
+  psystrike: introduced in generation 5
   psywave: no fixed base power
+  punishment: introduced in generation 4
   pursuit: engine does not support this mechanic yet (blocklist)
+  quash: category 'unique' not supported
+  quick-guard: category 'field-effect' not supported
+  quiver-dance: introduced in generation 5
   rage: engine does not support this mechanic yet (blocklist)
+  rage-powder: category 'unique' not supported
+  razor-shell: introduced in generation 5
   recycle: category 'unique' not supported
   reflect: category 'field-effect' not supported
+  reflect-type: category 'unique' not supported
   refresh: category 'unique' not supported
   rest: category 'unique' not supported
+  retaliate: introduced in generation 5
   return: engine does not support this mechanic yet (blocklist)
   revenge: engine does not support this mechanic yet (blocklist)
   reversal: engine does not support this mechanic yet (blocklist)
   roar: category 'force-switch' not supported
+  rock-climb: introduced in generation 4
+  rock-polish: introduced in generation 4
   role-play: category 'unique' not supported
   rollout: engine does not support this mechanic yet (blocklist)
+  roost: introduced in generation 4
+  round: introduced in generation 5
   safeguard: category 'field-effect' not supported
+  scald: introduced in generation 5
+  seed-bomb: introduced in generation 4
   seismic-toss: no fixed base power
   self-destruct: engine does not support this mechanic yet (blocklist)
+  shadow-claw: introduced in generation 4
+  shadow-sneak: introduced in generation 4
   sheer-cold: category 'ohko' not supported
+  shell-smash: category 'unique' not supported
+  simple-beam: category 'unique' not supported
   sketch: category 'unique' not supported
   skill-swap: category 'unique' not supported
+  sky-drop: introduced in generation 5
   sleep-talk: category 'unique' not supported
+  sludge-wave: introduced in generation 5
+  smack-down: introduced in generation 5
   smelling-salts: engine does not support this mechanic yet (blocklist)
+  snarl: introduced in generation 5
   snatch: category 'unique' not supported
   snore: engine does not support this mechanic yet (blocklist)
+  soak: category 'unique' not supported
   sonic-boom: no fixed base power
   spikes: category 'field-effect' not supported
   spit-up: engine does not support this mechanic yet (blocklist)
   spite: category 'unique' not supported
   splash: category 'unique' not supported
+  stealth-rock: category 'field-effect' not supported
+  steamroller: introduced in generation 5
   stockpile: category 'unique' not supported
+  stone-edge: introduced in generation 4
+  stored-power: introduced in generation 5
+  storm-throw: introduced in generation 5
+  struggle-bug: introduced in generation 5
+  sucker-punch: introduced in generation 4
   super-fang: no fixed base power
   swallow: engine does not support this mechanic yet (blocklist)
+  switcheroo: category 'unique' not supported
+  synchronoise: introduced in generation 5
+  tail-slap: introduced in generation 5
+  tailwind: category 'field-effect' not supported
   taunt: category 'unique' not supported
+  telekinesis: introduced in generation 5
   teleport: category 'unique' not supported
   thrash: engine does not support this mechanic yet (blocklist)
+  thunder-fang: introduced in generation 4
   torment: status move with unsupported effect (torment)
+  toxic-spikes: category 'field-effect' not supported
   transform: category 'unique' not supported
   trick: category 'unique' not supported
+  trick-room: category 'whole-field-effect' not supported
   triple-kick: engine does not support this mechanic yet (blocklist)
+  trump-card: introduced in generation 4
+  u-turn: introduced in generation 4
   uproar: engine does not support this mechanic yet (blocklist)
+  vacuum-wave: introduced in generation 4
+  venoshock: introduced in generation 5
+  volt-switch: introduced in generation 5
+  wake-up-slap: introduced in generation 4
+  water-pledge: introduced in generation 5
   water-sport: category 'whole-field-effect' not supported
   water-spout: engine does not support this mechanic yet (blocklist)
   whirlwind: category 'force-switch' not supported
+  wide-guard: category 'field-effect' not supported
+  wild-charge: introduced in generation 5
   wish: category 'unique' not supported
+  wonder-room: category 'whole-field-effect' not supported
+  wood-hammer: introduced in generation 4
+  work-up: introduced in generation 5
+  worry-seed: category 'unique' not supported
+  wring-out: introduced in generation 4
+  x-scissor: introduced in generation 4
   yawn: status move with unsupported effect (yawn)
+  zen-headbutt: introduced in generation 4

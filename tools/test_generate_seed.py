@@ -11,7 +11,8 @@ import generate_seed as g
 
 MIGRATIONS = Path(__file__).resolve().parent.parent / "src/main/resources/db/migration"
 NOTHING_SEEDED = {"species": {}, "moves": {}, "learnable": set()}
-FRLG = "firered-leafgreen"
+FRLG = "firered-leafgreen"   # rewinding is easiest to see from the oldest supported game
+B2W2 = "black-2-white-2"
 
 
 def named(name):
@@ -70,6 +71,15 @@ class SpeciesRewindTest(unittest.TestCase):
         self.assertEqual(["FIRE", "FLYING"], g.resolve_types(p, 3))
 
 
+class BaseStatsTest(unittest.TestCase):
+    def test_a_later_change_is_rewound(self):
+        p = pokemon(25, "pikachu", ["electric"], []) | {"past_stats": [
+            {"generation": named("generation-i"), "stats": [{"base_stat": 1, "stat": named("special")}]},
+            {"generation": named("generation-v"), "stats": [{"base_stat": 30, "stat": named("defense")}]}]}
+        self.assertEqual((30, 50), (g.resolve_base_stats(p, 5)["defense"], g.resolve_base_stats(p, 5)["speed"]))
+        self.assertEqual(50, g.resolve_base_stats(p, 6)["defense"])
+
+
 class AbilityTest(unittest.TestCase):
     def resolve(self, abilities, past=()):
         return g.resolve_abilities(pokemon(1, "x", ["normal"], [], abilities=abilities, past_abilities=past), 3)
@@ -94,11 +104,11 @@ class AbilityTest(unittest.TestCase):
 
 
 class LearnsetTest(unittest.TestCase):
-    def test_only_target_game_and_allowed_methods(self):
+    def test_only_gen_3_to_5_games(self):
         p = pokemon(1, "a", ["normal"], [("tackle", "level-up"), ("toxic", "machine"), ("charm", "egg")])
         p["moves"].append({"move": named("surf"), "version_group_details": [
             {"version_group": named("red-blue"), "move_learn_method": named("machine")}]})
-        self.assertEqual({"tackle", "toxic"}, g.learnable_moves(p, FRLG))
+        self.assertEqual({"tackle", "toxic", "charm"}, g.learnable_moves(p))
 
 
 class MoveRewindTest(unittest.TestCase):
@@ -131,7 +141,7 @@ class MoveRewindTest(unittest.TestCase):
 
 class MoveRowTest(unittest.TestCase):
     def row(self, m):
-        return g.build_move_row(m, FRLG, 3)
+        return g.build_move_row(m, B2W2, 5)
 
     def test_secondary_status_effect_kept(self):
         r, reason, stripped = self.row(move(85, "thunderbolt", "electric", 95, 100, 15, "special",
@@ -185,7 +195,7 @@ class MoveRowTest(unittest.TestCase):
         rain, _, _ = self.row(move(240, "rain-dance", "water", None, None, 5, "status", "whole-field-effect"))
         self.assertEqual({"weather": "RAIN"}, rain["effects"])
         protect, _, _ = self.row(move(182, "protect", "normal", None, None, 10, "status", "unique", priority=4))
-        self.assertEqual((3, {"special": "PROTECT"}), (protect["priority"], protect["effects"]))
+        self.assertEqual((4, {"special": "PROTECT"}), (protect["priority"], protect["effects"]))
         spin, _, stripped = self.row(move(83, "fire-spin", "fire", 15, 70, 15, "special", "damage-ailment", "trap", 100))
         self.assertEqual(({"special": "TRAP"}, []), (spin["effects"], stripped))
 
@@ -195,10 +205,13 @@ class MoveRowTest(unittest.TestCase):
         r, _, _ = self.row(move(68, "counter", "fighting", None, 100, 20, "physical", "damage", priority=-5))
         self.assertEqual((0, -5, {"special": "COUNTER"}), (r["power"], r["priority"], r["effects"]))
 
-    def test_gen3_effects_replace_todays(self):
+    def test_gen5_effects_replace_todays(self):
         crunch = self.effects(242, "crunch", "dark", 80, 100, 15, "physical", "damage-lower", stats=[("defense", -1)], stat_chance=20)
-        self.assertEqual([{"stat": "SP_DEFENSE", "stages": -1}], crunch["statChanges"])
-        self.assertEqual({"contact": True}, self.effects(127, "waterfall", "water", 80, 100, 15, "physical", "damage", flinch=20))
+        self.assertEqual([{"stat": "DEFENSE", "stages": -1}], crunch["statChanges"])
+        shot = self.effects(81, "string-shot", "bug", None, 95, 40, "status", "net-good-stats", stats=[("speed", -2)])
+        self.assertEqual([{"stat": "SPEED", "stages": -1}], shot["statChanges"])
+        fang, _, _ = self.row(move(305, "poison-fang", "poison", 50, 100, 15, "physical", "damage-ailment", "poison", 50))
+        self.assertEqual(("BADLY_POISONED", 30, "PHYSICAL"), (fang["ailment"], fang["ailment_chance"], fang["category"]))
         self.assertEqual({"special": "FREE_USER", "contact": True}, self.effects(229, "rapid-spin", "normal", 20, 100, 40, "physical", "damage-raise",
                                           stats=[("speed", 1)], stat_chance=100))
 
@@ -247,9 +260,9 @@ class EndToEndTest(unittest.TestCase):
         self.assertNotIn("future-sight", [m["name"] for m in moves])
 
         con = sqlite3.connect(":memory:")
-        for migration in ("V1__reference_data.sql", "V6__move_effects.sql", "V8__species_abilities.sql"):
+        for migration in ("V1__reference_data.sql", "V6__move_effects.sql", "V8__species_abilities.sql", "V16__gen5_rules.sql"):
             con.executescript((MIGRATIONS / migration).read_text(encoding="utf-8"))
-        con.executescript(self.for_sqlite(g.generate_sql(species, moves, learn, NOTHING_SEEDED, FRLG, "2026-01-01")))
+        con.executescript(self.for_sqlite(g.generate_sql(species, moves, learn, NOTHING_SEEDED, "2026-01-01")))
         self.assertEqual(3, con.execute("SELECT COUNT(*) FROM pokemon_species").fetchone()[0])
         self.assertEqual(3, con.execute("SELECT COUNT(*) FROM moves").fetchone()[0])
         self.assertEqual(5, con.execute("SELECT COUNT(*) FROM learnable_move").fetchone()[0])
@@ -261,23 +274,24 @@ class EndToEndTest(unittest.TestCase):
     def test_only_the_difference_is_generated(self):
         species, moves, learn, _ = g.build_dataset(lambda path: self.db[path], 4, FRLG, 3)
         psychic = next(m for m in moves if m["name"] == "psychic")
-        seeded = {"species": {s["id"]: dict(s) for s in species}, "learnable": {(1, 85, FRLG), (2, 85, FRLG), (2, 94, FRLG), (4, 94, FRLG)},
+        seeded = {"species": {s["id"]: dict(s) for s in species}, "learnable": {(1, 85, g.LEARNSET), (2, 85, g.LEARNSET), (2, 94, g.LEARNSET), (4, 94, g.LEARNSET)},
                   "moves": {m["id"]: m | {"effects": {}} for m in moves if m["name"] != "toxic"}}
-        sql = g.generate_sql(species, moves, learn, seeded, FRLG, "2026-01-01")
+        sql = g.generate_sql(species, moves, learn, seeded, "2026-01-01")
         self.assertNotIn("INSERT INTO pokemon_species", sql)
         self.assertNotIn("UPDATE pokemon_species", sql)
         self.assertEqual(1, sql.count("UPDATE moves"))                 # psychic has effects, thunderbolt has none
         self.assertIn("(92, 'toxic'", sql)
-        self.assertIn("(1, 92, 'firered-leafgreen')", sql)
-        self.assertNotIn("(2, 94, 'firered-leafgreen')", sql)
+        self.assertIn("(1, 92, 'gen-5')", sql)
+        self.assertNotIn("(2, 94, 'gen-5')", sql)
 
-        seeded["moves"][psychic["id"]]["power"] = 1
-        with self.assertRaises(ValueError):                            # a changed base value must not pass silently
-            g.generate_sql(species, moves, learn, seeded, FRLG, "2026-01-01")
+        seeded["moves"][psychic["id"]] = psychic | {"power": 1}
+        self.assertIn("UPDATE moves SET power = 90 WHERE id = 94;", g.generate_sql(species, moves, learn, seeded, "2026-01-01"))
 
     def test_committed_migrations_load_and_match(self):
-        seeded = g.load_seeded(MIGRATIONS, before=15)
+        seeded = g.load_seeded(MIGRATIONS, before=18)
         self.assertEqual((384, 244), (len(seeded["species"]), len(seeded["moves"])))
+        self.assertEqual({"gen-5"}, {group for _, _, group in seeded["learnable"]})
+        self.assertEqual("PHYSICAL", next(m for m in seeded["moves"].values() if m["name"] == "fire-punch")["category"])
 
     def test_quotes_in_names_are_escaped(self):
         self.assertEqual("'farfetch''d'", g.sql_value("farfetch'd"))

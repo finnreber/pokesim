@@ -9,7 +9,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class BattleSnapshotTest {
-    private final Gen3Rules rules = new Gen3Rules();
+    private final Gen5Rules rules = new Gen5Rules();
     private static final Move EMBER = new Move("Ember", PokemonType.FIRE, 40, 100, 25, 0, StatusCondition.BURN, 30, 0);
     private static final Move SPORE = Move.status("Spore", PokemonType.GRASS, 100, 15, StatusCondition.SLEEP);
 

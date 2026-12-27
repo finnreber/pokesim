@@ -10,13 +10,13 @@ export type Move = {
 }
 export type Team = {
   id: string; name: string
-  members: { dexNumber: number; species: string; level: number; ability: string; item: string; moves: { id: number; name: string }[] }[]
+  members: { dexNumber: number; species: string; ability: string; item: string; moves: { id: number; name: string }[] }[]
 }
 export type Pokemon = {
   dexNumber: number; species: string; types: string[]; level: number; currentHp: number; maxHp: number
   status: string; fainted: boolean; stages: Record<string, number>; confused: boolean; ability: Ability
   item: Item | null; hidden: boolean; conditions: Condition[]
-  moves: { name: string; type: string; power: number; pp: number; maxPp: number; description: string }[] | null
+  moves: { name: string; type: string; category: string | null; power: number; pp: number; maxPp: number; description: string }[] | null
 }
 export type Condition = 'SUBSTITUTE' | 'SEEDED' | 'TRAPPED'
 export type Weather = 'NONE' | 'RAIN' | 'SUN' | 'SANDSTORM' | 'HAIL'

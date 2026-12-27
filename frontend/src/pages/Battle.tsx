@@ -171,7 +171,7 @@ export function BattlePage({ id }: { id: string }) {
                   : active.moves!.map((m, i) => (
                     <button key={i} disabled={!canAct || !battle.usableMoves.includes(i)} style={typeColor(m.type)} onClick={() => act('MOVE', i)}>
                       {pretty(m.name)}
-                      <small>{pretty(m.type)}, {m.power ? `power ${m.power}` : 'status'}<span className="num">PP {m.pp}/{m.maxPp}</span></small>
+                      <small>{pretty(m.type)}, {m.power ? `${m.category?.toLowerCase() ?? ''} power ${m.power}` : 'status'}<span className="num">PP {m.pp}/{m.maxPp}</span></small>
                       {m.description && <small>{sentence(m.description)}</small>}
                     </button>
                   ))}

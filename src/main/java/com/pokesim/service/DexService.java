@@ -28,7 +28,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional(readOnly = true)
 public class DexService {
-    static final String VERSION_GROUP = "firered-leafgreen";
+    /** Everything a species can learn in any game from Gen 3 to Gen 5: Pokemon keep their moves when they move up. */
+    static final String VERSION_GROUP = "gen-5";
 
     private final SpeciesRepository species;
     private final MoveRepository moves;
@@ -123,7 +124,6 @@ public class DexService {
     }
 
     private MoveResponse moveResponse(MoveEntity m) {
-        // Physical/special comes from the ruleset (Gen 3: decided by type), not from the database.
         return new MoveResponse(m.getId(), m.getName(), m.getType().name(), rules.categoryOf(m.toEngine()).name(),
                 m.getPower(), m.getAccuracy(), m.getPp(), m.getPriority(), m.getAilment().name(),
                 m.getAilmentChance(), m.getRecoilDivisor(), m.toEngine().describe());

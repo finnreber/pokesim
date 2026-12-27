@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-@Tag(name = "Dex", description = "Species and what they can learn in FireRed (public, read-only)")
+@Tag(name = "Dex", description = "Species and what they can learn (public, read-only)")
 @RestController
 @RequestMapping("/api/v1/species")
 public class SpeciesController {

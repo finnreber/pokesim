@@ -1,6 +1,7 @@
 package com.pokesim.persistence;
 
 import com.pokesim.engine.Move;
+import com.pokesim.engine.MoveCategory;
 import com.pokesim.engine.MoveEffects;
 import com.pokesim.engine.PokemonType;
 import com.pokesim.engine.StatusCondition;
@@ -44,6 +45,10 @@ public class MoveEntity {
     @Column(nullable = false)
     private MoveEffects effects;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private MoveCategory category;
+
     protected MoveEntity() { }
 
     public Integer getId() { return id; }
@@ -60,6 +65,6 @@ public class MoveEntity {
 
     /** Bridge from the database model to the pure engine model. */
     public Move toEngine() {
-        return new Move(name, type, power, getAccuracy(), pp, priority, ailment, ailmentChance, recoilDivisor, effects);
+        return new Move(name, type, power, getAccuracy(), pp, priority, ailment, ailmentChance, recoilDivisor, effects, category);
     }
 }

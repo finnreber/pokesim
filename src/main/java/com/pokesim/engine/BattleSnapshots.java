@@ -23,12 +23,12 @@ public final class BattleSnapshots {
         List<MoveState> moves = p.moves().stream().map(slot -> {
             Move m = slot.move();
             return new MoveState(m.name(), m.type(), m.power(), m.accuracy(), m.pp(), m.priority(), m.ailment(),
-                    m.ailmentChance(), m.recoilDivisor(), m.effects(), slot.pp());
+                    m.ailmentChance(), m.recoilDivisor(), m.effects(), slot.pp(), m.category());
         }).toList();
         return new PokemonSnapshot(p.species().dexNumber(), p.name(), p.species().types(), p.species().baseStats(), p.level(),
                 p.stats(), moves, p.currentHp(), p.status(), p.sleepTurns(), p.toxicCounter(), p.stages(),
                 p.confusionTurns(), p.ownAbility(), p.ability(), p.hasEntered(), p.isFired(), p.item(),
-                p.committedMove(), p.isRecharging(), p.choiceMove(), p.conditions());
+                p.committedMove(), p.isRecharging(), p.choiceMove(), p.conditions(), p.sleepLength());
     }
 
     public static Battle restore(BattleSnapshot snapshot) {
@@ -49,7 +49,7 @@ public final class BattleSnapshots {
         Species species = new Species(s.dexNumber(), s.name(), s.types(), s.baseStats());
         List<Move> moves = s.moves().stream().map(MoveState::toMove).toList();
         BattlePokemon pokemon = new BattlePokemon(species, s.level(), s.stats(), moves, s.ownAbility(), s.item());
-        pokemon.restoreState(s.currentHp(), s.status(), s.sleepTurns(), s.toxicCounter(), s.stages(), s.confusionTurns(),
+        pokemon.restoreState(s.currentHp(), s.status(), s.sleepTurns(), s.sleepLength(), s.toxicCounter(), s.stages(), s.confusionTurns(),
                 s.ability(), s.entered(), s.fired());
         pokemon.restoreChoices(s.committedMove(), s.recharging(), s.choiceMove());
         pokemon.setConditions(s.conditions());

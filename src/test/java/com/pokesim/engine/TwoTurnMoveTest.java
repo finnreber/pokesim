@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 
 /** Fly, Dig, Solar Beam, Hyper Beam and friends. Scripted RNG as in BattleEngineTest: 15, 15 = no crit, maximum roll. */
 class TwoTurnMoveTest {
-    private final Gen3Rules rules = new Gen3Rules();
+    private final Gen5Rules rules = new Gen5Rules();
     private static final Move SPLASH = Move.status("splash", PokemonType.NORMAL, null, 40, StatusCondition.NONE);
     private static final Move SWIFT = Move.damaging("swift", PokemonType.NORMAL, 60, null, 20);
     private static final Move GUST = Move.damaging("gust", PokemonType.NORMAL, 40, 100, 20);

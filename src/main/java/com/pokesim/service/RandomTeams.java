@@ -31,7 +31,7 @@ public class RandomTeams {
         this.rules = rules;
     }
 
-    public BattleSide side(Side id, int size, int level, Random random) {
+    public BattleSide side(Side id, int size, Random random) {
         List<SpeciesEntity> candidates = new ArrayList<>(species.findAll(Sort.by("dexNumber")));   // fixed order => same seed, same teams
         Collections.shuffle(candidates, random);
         List<BattlePokemon> party = new ArrayList<>();
@@ -45,7 +45,7 @@ public class RandomTeams {
             Collections.shuffle(learnable, random);
             List<Move> chosen = new ArrayList<>(List.of(firstAttack.toEngine()));
             learnable.stream().limit(3).forEach(m -> chosen.add(m.toEngine()));
-            party.add(BattlePokemon.create(EngineMapper.species(s), level, chosen,
+            party.add(BattlePokemon.create(EngineMapper.species(s), Ruleset.LEVEL, chosen,
                     s.getAbilities().get(random.nextInt(s.getAbilities().size())), item(s, chosen, random), rules));
         }
         return new BattleSide(id, party);

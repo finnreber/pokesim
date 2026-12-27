@@ -4,7 +4,7 @@ import java.util.Arrays;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-/** Gen 3 held items. Like {@link Ability}, each one overrides only the {@link BattleHooks} it needs. */
+/** Held items, as they work in Gen 5. Like {@link Ability}, each one overrides only the {@link BattleHooks} it needs. */
 public enum Item implements BattleHooks {
     NONE(Kind.OTHER, ""),
 
@@ -28,12 +28,12 @@ public enum Item implements BattleHooks {
         @Override public boolean locksMove() { return true; }
     },
     QUICK_CLAW(Kind.OTHER, "20% chance to move first.") { @Override public int moveFirstPercent() { return 20; } },
-    FOCUS_BAND(Kind.OTHER, "10% chance to survive a knockout with 1 HP.") { @Override public int survivePercent() { return 10; } },
+    FOCUS_BAND(Kind.OTHER, "10% chance to survive a knockout with 1 HP.") { @Override public int survivePercent(BattlePokemon self) { return 10; } },
     SCOPE_LENS(Kind.OTHER, "Lands critical hits more often.") { @Override public int critStage() { return 1; } },
     BRIGHT_POWDER(Kind.OTHER, "Moves used against it are 10% less accurate.") { @Override public int foeAccuracyPercent(Weather weather) { return 90; } },
-    LIGHT_BALL(Kind.OTHER, "Doubles Pikachu's Sp. Atk.") {
+    LIGHT_BALL(Kind.OTHER, "Doubles Pikachu's Attack and Sp. Atk.") {
         @Override public int attackPercent(BattlePokemon self, MoveCategory c) {
-            return c == MoveCategory.SPECIAL && self.name().equals("pikachu") ? 200 : 100;
+            return self.name().equals("pikachu") ? 200 : 100;
         }
     },
     THICK_CLUB(Kind.OTHER, "Doubles Cubone's and Marowak's Attack.") {
@@ -42,7 +42,7 @@ public enum Item implements BattleHooks {
         }
     },
 
-    // ---------------------------------------------------------------- 10% stronger attacks of one type
+    // ---------------------------------------------------------------- 20% stronger attacks of one type
     BLACK_BELT(PokemonType.FIGHTING), BLACK_GLASSES(PokemonType.DARK), CHARCOAL(PokemonType.FIRE), DRAGON_FANG(PokemonType.DRAGON),
     HARD_STONE(PokemonType.ROCK), MAGNET(PokemonType.ELECTRIC), METAL_COAT(PokemonType.STEEL), MIRACLE_SEED(PokemonType.GRASS),
     MYSTIC_WATER(PokemonType.WATER), NEVER_MELT_ICE(PokemonType.ICE), POISON_BARB(PokemonType.POISON), SHARP_BEAK(PokemonType.FLYING),
@@ -50,8 +50,8 @@ public enum Item implements BattleHooks {
     TWISTED_SPOON(PokemonType.PSYCHIC),
 
     // ---------------------------------------------------------------- berries: used up
-    ORAN_BERRY(Kind.BERRY, "Restores 10 HP at half HP or less.") { @Override public void onTurnEnd(HookContext ctx) { healAtHalf(ctx, 10); } },
-    SITRUS_BERRY(Kind.BERRY, "Restores 30 HP at half HP or less.") { @Override public void onTurnEnd(HookContext ctx) { healAtHalf(ctx, 30); } },
+    ORAN_BERRY(Kind.BERRY, "Restores 10 HP at half HP or less.") { @Override public void onMoveEnd(HookContext ctx) { healAtHalf(ctx, 10); } },
+    SITRUS_BERRY(Kind.BERRY, "Restores a quarter of max HP at half HP or less.") { @Override public void onMoveEnd(HookContext ctx) { healAtHalf(ctx, ctx.self().maxHp() / 4); } },
     CHERI_BERRY(Kind.BERRY, "Cures paralysis.") { @Override public void onMoveEnd(HookContext ctx) { cure(ctx, StatusCondition.PARALYSIS); } },
     CHESTO_BERRY(Kind.BERRY, "Cures sleep.") { @Override public void onMoveEnd(HookContext ctx) { cure(ctx, StatusCondition.SLEEP); } },
     PECHA_BERRY(Kind.BERRY, "Cures poison.") {
@@ -77,11 +77,11 @@ public enum Item implements BattleHooks {
             });
         }
     },
-    LIECHI_BERRY(Kind.BERRY, "Raises Attack at a quarter of its HP or less.") { @Override public void onTurnEnd(HookContext ctx) { pinch(ctx, Stat.ATTACK); } },
-    GANLON_BERRY(Kind.BERRY, "Raises Defense at a quarter of its HP or less.") { @Override public void onTurnEnd(HookContext ctx) { pinch(ctx, Stat.DEFENSE); } },
-    PETAYA_BERRY(Kind.BERRY, "Raises Sp. Atk at a quarter of its HP or less.") { @Override public void onTurnEnd(HookContext ctx) { pinch(ctx, Stat.SP_ATTACK); } },
-    APICOT_BERRY(Kind.BERRY, "Raises Sp. Def at a quarter of its HP or less.") { @Override public void onTurnEnd(HookContext ctx) { pinch(ctx, Stat.SP_DEFENSE); } },
-    SALAC_BERRY(Kind.BERRY, "Raises Speed at a quarter of its HP or less.") { @Override public void onTurnEnd(HookContext ctx) { pinch(ctx, Stat.SPEED); } };
+    LIECHI_BERRY(Kind.BERRY, "Raises Attack at a quarter of its HP or less.") { @Override public void onMoveEnd(HookContext ctx) { pinch(ctx, Stat.ATTACK); } },
+    GANLON_BERRY(Kind.BERRY, "Raises Defense at a quarter of its HP or less.") { @Override public void onMoveEnd(HookContext ctx) { pinch(ctx, Stat.DEFENSE); } },
+    PETAYA_BERRY(Kind.BERRY, "Raises Sp. Atk at a quarter of its HP or less.") { @Override public void onMoveEnd(HookContext ctx) { pinch(ctx, Stat.SP_ATTACK); } },
+    APICOT_BERRY(Kind.BERRY, "Raises Sp. Def at a quarter of its HP or less.") { @Override public void onMoveEnd(HookContext ctx) { pinch(ctx, Stat.SP_DEFENSE); } },
+    SALAC_BERRY(Kind.BERRY, "Raises Speed at a quarter of its HP or less.") { @Override public void onMoveEnd(HookContext ctx) { pinch(ctx, Stat.SPEED); } };
 
     public enum Kind { BERRY, TYPE_BOOST, OTHER }
 
@@ -97,7 +97,7 @@ public enum Item implements BattleHooks {
 
     Item(PokemonType boosts) {
         this.kind = Kind.TYPE_BOOST;
-        this.description = "Makes " + words(boosts.name()) + " attacks 10% stronger.";
+        this.description = "Makes " + words(boosts.name()) + " attacks 20% stronger.";
         this.boosts = boosts;
     }
 
@@ -108,7 +108,7 @@ public enum Item implements BattleHooks {
     /** ORAN_BERRY -> "Oran Berry". */
     @Override public String label() { return words(name()); }
 
-    @Override public int powerPercent(BattlePokemon self, Move move) { return boosts != null && move.type() == boosts ? 110 : 100; }
+    @Override public int powerPercent(BattlePokemon self, Move move) { return boosts != null && move.type() == boosts ? 120 : 100; }
 
     private static String words(String constant) {
         return Arrays.stream(constant.split("_")).map(w -> w.charAt(0) + w.substring(1).toLowerCase()).collect(Collectors.joining(" "));

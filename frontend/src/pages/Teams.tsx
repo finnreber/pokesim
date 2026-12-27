@@ -34,7 +34,7 @@ export function Teams() {
 
 const ITEM_GROUPS = { BERRY: 'Berries', TYPE_BOOST: 'Stronger attacks of one type', OTHER: 'Other items' }
 
-type Draft = { species: Species; level: number; ability: string; item: string; learnset: Move[]; moveIds: number[] }
+type Draft = { species: Species; ability: string; item: string; learnset: Move[]; moveIds: number[] }
 
 /** A sensible starting set: the strongest move of each type, up to four. */
 const starterMoves = (learnset: Move[]) => {
@@ -45,7 +45,7 @@ const starterMoves = (learnset: Move[]) => {
 
 const newDraft = async (species: Species): Promise<Draft> => {
   const learnset = await api<Move[]>(`/species/${species.dexNumber}/moves`)
-  return { species, level: 50, ability: species.abilities[0].name, item: 'NONE', learnset, moveIds: starterMoves(learnset) }
+  return { species, ability: species.abilities[0].name, item: 'NONE', learnset, moveIds: starterMoves(learnset) }
 }
 
 export function TeamEditor({ id }: { id: string | null }) {
@@ -68,7 +68,7 @@ export function TeamEditor({ id }: { id: string | null }) {
     if (id) attempt(async () => {
       const [team, species] = await Promise.all([api<Team>(`/teams/${id}`), allSpecies()])
       const drafts = await Promise.all(team.members.map(async (m) => ({
-        ...(await newDraft(species.find((s) => s.dexNumber === m.dexNumber)!)), level: m.level, ability: m.ability, item: m.item, moveIds: m.moves.map((x) => x.id),
+        ...(await newDraft(species.find((s) => s.dexNumber === m.dexNumber)!)), ability: m.ability, item: m.item, moveIds: m.moves.map((x) => x.id),
       })))
       setName(team.name)
       setMembers(drafts)
@@ -95,7 +95,7 @@ export function TeamEditor({ id }: { id: string | null }) {
   const save = (e: FormEvent) => {
     e.preventDefault()
     attempt(async () => {
-      const body = { name: name.trim(), members: members.map((m) => ({ dexNumber: m.species.dexNumber, level: m.level, ability: m.ability, item: m.item, moveIds: m.moveIds })) }
+      const body = { name: name.trim(), members: members.map((m) => ({ dexNumber: m.species.dexNumber, ability: m.ability, item: m.item, moveIds: m.moveIds })) }
       await api(id ? `/teams/${id}` : '/teams', id ? 'PUT' : 'POST', body)
       location.hash = '#/teams'
     })
@@ -113,6 +113,7 @@ export function TeamEditor({ id }: { id: string | null }) {
         <button type="button" className="second" disabled={busy || !dex.data} onClick={randomize}>Fill with random Pokémon</button>
       </div>
       <label className="field">Team name <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={40} /></label>
+      <p className="hint">Every Pokémon battles at level 50.</p>
 
       <ol className="drafts">
         {members.map((m, i) => (
@@ -120,7 +121,6 @@ export function TeamEditor({ id }: { id: string | null }) {
             <div className="draft-head">
               <Sprite dex={m.species.dexNumber} name={m.species.name} />
               <div><strong>{pretty(m.species.name)}</strong><br />{m.species.types.map((t) => <TypeTag key={t} type={t} />)}</div>
-              <label>Level <input type="number" min={1} max={100} required value={m.level || ''} onChange={(e) => change(i, { level: Number(e.target.value) })} /></label>
               <button type="button" className="quiet" onClick={() => setMembers(members.filter((_, j) => j !== i))}>Remove</button>
             </div>
             <div className="ability">
@@ -153,7 +153,7 @@ export function TeamEditor({ id }: { id: string | null }) {
               {m.learnset.map((move) => (
                 <label key={move.id} className="pick" style={typeColor(move.type)} title={sentence(move.description) || undefined}>
                   <input type="checkbox" checked={m.moveIds.includes(move.id)} disabled={m.moveIds.length >= 4 && !m.moveIds.includes(move.id)} onChange={() => toggle(i, move.id)} />
-                  {pretty(move.name)} <span className="num">{move.power || 'status'}</span>
+                  {pretty(move.name)} <span className="num">{move.category.toLowerCase()} {move.power || ''}</span>
                 </label>
               ))}
             </fieldset>

@@ -21,7 +21,6 @@ public enum Weather {
 
     /** 150 means 1.5 times. */
     int powerPercent(Move move) {
-        if (this != NONE && this != SUN && move.name().equals("solar-beam")) return 50;
         return switch (move.type()) {
             case WATER -> this == RAIN ? 150 : this == SUN ? 50 : 100;
             case FIRE -> this == SUN ? 150 : this == RAIN ? 50 : 100;
@@ -29,12 +28,15 @@ public enum Weather {
         };
     }
 
+    boolean weakens(Move move) { return this != NONE && this != SUN && move.name().equals("solar-beam"); }
+
     /** Null means it cannot miss. */
     public Integer accuracy(Move move) {
         if (move.name().equals("thunder")) {
             if (this == RAIN) return null;
             if (this == SUN) return 50;
         }
+        if (move.name().equals("blizzard") && this == HAIL) return null;
         return move.accuracy();
     }
 
@@ -43,7 +45,7 @@ public enum Weather {
         if (this == NONE || !move.name().equals("weather-ball")) return move;
         PokemonType type = type();
         return new Move(move.name(), type, move.power() * 2, move.accuracy(), move.pp(), move.priority(), move.ailment(), move.ailmentChance(),
-                move.recoilDivisor(), move.effects());
+                move.recoilDivisor(), move.effects(), move.category());
     }
 
     /** What it turns Castform and Weather Ball into. */

@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
  * (see ScriptedRandom). Speeds are chosen so turn order is unambiguous unless a test is about ties.
  */
 class BattleEngineTest {
-    private final Gen3Rules rules = new Gen3Rules();
+    private final Gen5Rules rules = new Gen5Rules();
 
     private BattleEngine engine(ScriptedRandom rng) { return new BattleEngine(rules, rng); }
 
@@ -185,17 +185,58 @@ class BattleEngineTest {
         assertEquals(StatusCondition.NONE, spared.status());
     }
 
+    @Test @DisplayName("a damaging Fire move thaws its target, and Flame Wheel its user")
+    void thawing() {
+        Move wheel = new Move("flame-wheel", PokemonType.FIRE, 60, 100, 25, 0, StatusCondition.NONE, 0, 0);
+        BattlePokemon me = mon("Me", PokemonType.NORMAL, 100, wheel), foe = mon("Foe", PokemonType.NORMAL, 10, TACKLE);
+        me.setStatus(StatusCondition.FREEZE);
+        foe.setStatus(StatusCondition.FREEZE);
+        List<BattleEvent> events = engine(new ScriptedRandom(15, 15, 15, 15)).resolveTurn(battle(me, foe), move(0), move(0));
+        assertEquals(2, count(events, EventType.THAWED));
+        assertEquals(2, count(events, EventType.DAMAGE));
+    }
+
+    @Test @DisplayName("Thunder Wave does nothing to Ground types")
+    void thunderWave() {
+        Move wave = Move.status("thunder-wave", PokemonType.ELECTRIC, 100, 20, StatusCondition.PARALYSIS);
+        BattlePokemon foe = mon("Foe", PokemonType.GROUND, 10, TACKLE);
+        List<BattleEvent> events = engine(new ScriptedRandom(15, 15)).resolveTurn(battle(mon("Me", PokemonType.NORMAL, 100, wave), foe), move(0), move(0));
+        assertEquals(1, count(events, EventType.NO_EFFECT));
+        assertEquals(StatusCondition.NONE, foe.status());
+    }
+
+    @Test @DisplayName("leaving battle starts the sleep count again")
+    void sleepRestarts() {
+        BattlePokemon p = mon("Me", PokemonType.NORMAL, 100, TACKLE);
+        p.setStatus(StatusCondition.SLEEP);
+        p.setSleepTurns(3);
+        engine(new ScriptedRandom(15, 15)).resolveTurn(battle(p, mon("Foe", PokemonType.NORMAL, 10, TACKLE)), move(0), move(0));
+        assertEquals(2, p.sleepTurns());
+        p.leaveBattle();
+        assertEquals(3, p.sleepTurns());
+    }
+
+    @Test @DisplayName("High Jump Kick costs half the user's HP when it misses or cannot hit")
+    void crash() {
+        Move kick = new Move("high-jump-kick", PokemonType.FIGHTING, 130, 90, 10, 0, StatusCondition.NONE, 0, 0, MoveEffects.only(0, 0, null, Special.CRASH));
+        Move splash = Move.status("splash", PokemonType.NORMAL, null, 40, StatusCondition.NONE);
+        BattlePokemon missed = mon("Me", PokemonType.NORMAL, 100, kick), ghosted = mon("Me", PokemonType.NORMAL, 100, kick), hit = mon("Me", PokemonType.NORMAL, 100, kick);
+        engine(new ScriptedRandom(90)).resolveTurn(battle(missed, mon("Foe", PokemonType.PSYCHIC, 10, splash)), move(0), move(0));
+        engine(new ScriptedRandom(0)).resolveTurn(battle(ghosted, mon("Foe", PokemonType.GHOST, 10, splash)), move(0), move(0));
+        engine(new ScriptedRandom(0, 15, 15)).resolveTurn(battle(hit, mon("Foe", PokemonType.PSYCHIC, 10, splash)), move(0), move(0));
+        assertEquals(List.of(100, 100, 200), List.of(missed.currentHp(), ghosted.currentHp(), hit.currentHp()));
+    }
+
     // ---------------------------------------------------------------- PP, struggle, validation
 
-    @Test @DisplayName("with no PP left the user Struggles and takes 1/4 recoil")
+    @Test @DisplayName("with no PP left the user Struggles and loses 1/4 of its max HP")
     void struggle() {
         Move oneShot = Move.damaging("One Shot", PokemonType.NORMAL, 40, 100, 1);
         BattlePokemon me = mon("Me", PokemonType.NORMAL, 100, oneShot);
         me.moves().get(0).usePp();
         Battle b = battle(me, mon("Foe", PokemonType.NORMAL, 10, TACKLE));
         List<BattleEvent> events = engine(new ScriptedRandom(15, 15, 15, 15)).resolveTurn(b, move(0), move(0));
-        int dealt = first(events, EventType.DAMAGE).value();
-        assertEquals(Math.max(1, dealt / 4), first(events, EventType.RECOIL).value());
+        assertEquals(50, first(events, EventType.RECOIL).value());
         assertTrue(events.stream().anyMatch(e -> e.message().contains("Struggle")));
     }
 

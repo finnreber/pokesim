@@ -1,6 +1,6 @@
 # Pokesim
 
-FireRed-style Pokémon battle simulator: build a team, then battle an AI or another player in the browser.
+Pokémon battle simulator with Generation 5 (Black/White) rules: build a team, then battle an AI or another player in the browser.
 Java 21, Spring Boot, PostgreSQL, React.
 
 Non-commercial fan project. Pokémon is a trademark of Nintendo / Creatures / GAME FREAK / The Pokémon Company.

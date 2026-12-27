@@ -9,7 +9,7 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 /**
- * Resolves one turn of a FireRed-style singles battle. No Spring, no database, no clock:
+ * Resolves one turn of a singles battle. No Spring, no database, no clock:
  * (battle state + two actions + a RandomSource) in, (mutated state + event log) out.
  *
  * Turn order: switches first, then moves by priority bracket, then speed (ties broken randomly).
@@ -311,7 +311,7 @@ public final class BattleEngine {
             events.add(new BattleEvent(EventType.CANT_MOVE, side, side + "'s " + user.name() + " must rest!", 0));
             return;
         }
-        if (!canAct(user, side, events)) {
+        if (!canAct(user, side, moveFor(user, index).thawsUser(), events)) {
             user.commitTo(null, false);   // a two-turn move is interrupted
             user.setConditions(user.conditions().withGuardStreak(0));
             return;
@@ -343,18 +343,8 @@ public final class BattleEngine {
             events.add(new BattleEvent(EventType.FAILED, side, "But there was no target!", 0));
             return;
         }
-        if (move.targetsFoe() && target.guard() == Special.PROTECT) {
-            events.add(new BattleEvent(EventType.PROTECTED, side.opponent(), target.name() + " protected itself!", 0));
-            return;
-        }
-        boolean outOfReach = move.targetsFoe() && target.isHidden() && !target.charge().reachedBy(move);
-        if (move.targetsFoe() && !outOfReach && target.ability().immuneTo(move)) {
-            target.ability().onImmune(new Context(battle, side.opponent(), target.ability(), events), move);
-            events.add(new BattleEvent(EventType.NO_EFFECT, side.opponent(), "It doesn't affect " + target.name() + "...", 0));
-            return;
-        }
-        if (outOfReach || !accuracyCheck(battle, user, target, move)) {
-            events.add(new BattleEvent(EventType.MISSED, side, side + "'s " + user.name() + "'s attack missed!", 0));
+        if (!reaches(battle, side, user, target, move, events)) {
+            if (special == Special.CRASH) hurtUser(side, user, user.maxHp() / 2, " kept going and crashed!", events);
             return;
         }
         if (!move.isDamaging() && move.targetsFoe() && target.hasSubstitute()) {
@@ -363,8 +353,32 @@ public final class BattleEngine {
         }
         if (move.isDamaging()) {
             dealDamage(battle, side, user, target, move, events);
-            if (move.effects().recharge() && calculator.effectiveness(move, target) > 0) user.commitTo(index, true);
+            if (move.effects().recharge()) user.commitTo(index, true);
         } else applyStatusMove(battle, side, user, target, move, events);
+    }
+
+    /** @return false, and says why, if the target is protected, immune or out of reach, or the move misses */
+    private boolean reaches(Battle battle, Side side, BattlePokemon user, BattlePokemon target, Move move, List<BattleEvent> events) {
+        if (move.targetsFoe() && target.guard() == Special.PROTECT) {
+            events.add(new BattleEvent(EventType.PROTECTED, side.opponent(), target.name() + " protected itself!", 0));
+            return false;
+        }
+        boolean outOfReach = move.targetsFoe() && target.isHidden() && !target.charge().reachedBy(move);
+        if (move.targetsFoe() && !outOfReach && target.ability().immuneTo(move)) {
+            target.ability().onImmune(new Context(battle, side.opponent(), target.ability(), events), move);
+            events.add(new BattleEvent(EventType.NO_EFFECT, side.opponent(), "It doesn't affect " + target.name() + "...", 0));
+            return false;
+        }
+        if (outOfReach || !accuracyCheck(battle, user, target, move)) {
+            events.add(new BattleEvent(EventType.MISSED, side, side + "'s " + user.name() + "'s attack missed!", 0));
+            return false;
+        }
+        // Of the moves that only inflict a condition, just Thunder Wave cares about the target's type.
+        if ((move.isDamaging() || move.name().equals("thunder-wave")) && calculator.effectiveness(move, target) == 0) {
+            events.add(new BattleEvent(EventType.NO_EFFECT, side.opponent(), "It doesn't affect " + target.name() + "...", 0));
+            return false;
+        }
+        return true;
     }
 
     /** Protect, Detect and Endure. They fail when the opponent has already acted. */
@@ -378,8 +392,8 @@ public final class BattleEngine {
     }
 
     /** Checked in this order: sleep or freeze, Truant, flinching, confusion, paralysis. */
-    private boolean canAct(BattlePokemon user, Side side, List<BattleEvent> events) {
-        if (!awake(user, side, events)) return false;
+    private boolean canAct(BattlePokemon user, Side side, boolean thaws, List<BattleEvent> events) {
+        if (!awake(user, side, thaws, events)) return false;
         if (user.conditions().loafing()) {
             user.setConditions(user.conditions().withLoafing(false));
             events.add(new BattleEvent(EventType.CANT_MOVE, side, side + "'s " + user.name() + " is loafing around!", 0));
@@ -413,7 +427,7 @@ public final class BattleEngine {
         return true;
     }
 
-    private boolean awake(BattlePokemon user, Side side, List<BattleEvent> events) {
+    private boolean awake(BattlePokemon user, Side side, boolean thaws, List<BattleEvent> events) {
         switch (user.status()) {
             case SLEEP -> {
                 if (user.sleepTurns() > 0) {
@@ -425,9 +439,8 @@ public final class BattleEngine {
                 events.add(new BattleEvent(EventType.WOKE_UP, side, side + "'s " + user.name() + " woke up!", 0));
             }
             case FREEZE -> {
-                if (rng.nextInt(100) < rules.thawChancePercent()) {
-                    user.setStatus(StatusCondition.NONE);
-                    events.add(new BattleEvent(EventType.THAWED, side, side + "'s " + user.name() + " thawed out!", 0));
+                if (thaws || rng.nextInt(100) < rules.thawChancePercent()) {
+                    thaw(side, user, events);
                 } else {
                     events.add(new BattleEvent(EventType.CANT_MOVE, side, side + "'s " + user.name() + " is frozen solid!", 0));
                     return false;
@@ -436,6 +449,11 @@ public final class BattleEngine {
             default -> { }
         }
         return true;
+    }
+
+    private static void thaw(Side side, BattlePokemon p, List<BattleEvent> events) {
+        p.setStatus(StatusCondition.NONE);
+        events.add(new BattleEvent(EventType.THAWED, side, side + "'s " + p.name() + " thawed out!", 0));
     }
 
     /** Draws no random number when the move cannot miss (no accuracy value, or a chance of 100% or more). */
@@ -452,12 +470,8 @@ public final class BattleEngine {
     private void dealDamage(Battle battle, Side userSide, BattlePokemon user, BattlePokemon target, Move move, List<BattleEvent> events) {
         Side targetSide = userSide.opponent();
         double effectiveness = calculator.effectiveness(move, target);
-        if (effectiveness == 0) {
-            events.add(new BattleEvent(EventType.NO_EFFECT, targetSide, "It doesn't affect " + target.name() + "...", 0));
-            return;
-        }
         MoveEffects effects = move.effects();
-        int hits = effects.minHits() == effects.maxHits() ? Math.max(1, effects.maxHits()) : rules.hits(rng.nextInt(8));
+        int hits = effects.minHits() == effects.maxHits() ? Math.max(1, effects.maxHits()) : rules.hits(rng.nextInt(20));
         int landed = 0, total = 0, hpBefore = target.currentHp();
         while (landed < hits && !target.isFainted() && !user.isFainted() && user.status() != StatusCondition.SLEEP) {
             total += strike(battle, userSide, user, target, move, effectiveness, events);
@@ -484,7 +498,7 @@ public final class BattleEngine {
         }
         boolean struggling = move.type() == PokemonType.TYPELESS;   // its recoil cannot be avoided
         if (move.recoilDivisor() > 0 && dealt > 0 && !user.isFainted() && (struggling || !user.ability().blocksRecoil())) {
-            hurtUser(userSide, user, Math.max(1, dealt / move.recoilDivisor()), " is hit with recoil!", events);
+            hurtUser(userSide, user, Math.max(1, (struggling ? user.maxHp() : dealt) / move.recoilDivisor()), " is hit with recoil!", events);
         }
     }
 
@@ -505,15 +519,19 @@ public final class BattleEngine {
             return absorbed;
         }
         boolean endured = damage >= target.currentHp() && target.guard() == Special.ENDURE;
-        int survive = target.hooks().stream().mapToInt(BattleHooks::survivePercent).max().orElse(0);
-        boolean hungOn = !endured && damage >= target.currentHp() && happens(survive);
-        int dealt = target.takeDamage(endured || hungOn ? target.currentHp() - 1 : damage);
+        BattleHooks savedBy = endured || damage < target.currentHp() ? null
+                : target.hooks().stream().filter(h -> happens(h.survivePercent(target))).findFirst().orElse(null);
+        int dealt = target.takeDamage(endured || savedBy != null ? target.currentHp() - 1 : damage);
 
         target.rememberHit(dealt, rules.categoryOf(move));
         events.add(new BattleEvent(EventType.DAMAGE, targetSide, target.name() + " lost " + dealt + " HP.", dealt));
         describeHit(targetSide, crit, effectiveness, events);
         if (endured) events.add(new BattleEvent(EventType.PROTECTED, targetSide, target.name() + " endured the hit!", 0));
-        if (hungOn) events.add(new BattleEvent(EventType.ITEM, targetSide, target.name() + " hung on using its " + target.item().label() + "!", 0));
+        if (savedBy != null) {
+            events.add(new BattleEvent(savedBy instanceof Item ? EventType.ITEM : EventType.ABILITY, targetSide,
+                    target.name() + " hung on using its " + savedBy.label() + "!", 0));
+        }
+        if (move.type() == PokemonType.FIRE && target.status() == StatusCondition.FREEZE && !target.isFainted()) thaw(targetSide, target, events);
         if (target.isFainted()) events.add(faintEvent(targetSide, target));
 
         applySecondaryEffects(battle, userSide, user, target, move, false, events);
@@ -574,6 +592,7 @@ public final class BattleEngine {
         MoveEffects effects = move.effects();
         boolean onTarget = !hitSubstitute && !target.isFainted() && !target.ability().blocksSecondaryEffects();
         int factor = user.ability().secondaryChancePercent();
+        int flinchChance = effects.flinchChance() > 0 ? effects.flinchChance() : user.hooks().stream().mapToInt(BattleHooks::flinchPercent).max().orElse(0);
         if (onTarget && canBeAfflicted(battle, target, move.ailment()) && happens(move.ailmentChance() * factor / 100)) {
             inflict(battle, userSide.opponent(), move.ailment(), events);
         }
@@ -582,7 +601,7 @@ public final class BattleEngine {
                     !effects.onUser(), events);
         }
         if (onTarget && canBeConfused(target) && happens(effects.confusionChance() * factor / 100)) confuse(userSide.opponent(), target, events);
-        if (onTarget && !target.ability().blocksFlinching() && happens(effects.flinchChance() * factor / 100)) {
+        if (onTarget && !target.ability().blocksFlinching() && happens(flinchChance * factor / 100)) {
             target.setFlinched(true);   // no effect if it already moved
         }
     }
@@ -610,7 +629,9 @@ public final class BattleEngine {
             worked = counter(targetSide, user, target, move, events);
         } else if (effects.special() != null) worked |= applySpecial(userSide, user, target, effects.special(), events);
         if (!effects.statChanges().isEmpty()) {
-            worked |= changeStats(effects.onUser() ? userSide : targetSide, effects.onUser() ? user : target, effects.statChanges(),
+            boolean doubled = move.name().equals("growth") && battle.activeWeather() == Weather.SUN;
+            List<StatChange> changes = doubled ? effects.statChanges().stream().map(c -> new StatChange(c.stat(), 2 * c.stages())).toList() : effects.statChanges();
+            worked |= changeStats(effects.onUser() ? userSide : targetSide, effects.onUser() ? user : target, changes,
                     !effects.onUser(), events);
         }
         if (move.ailment() != StatusCondition.NONE && canBeAfflicted(battle, target, move.ailment())) {

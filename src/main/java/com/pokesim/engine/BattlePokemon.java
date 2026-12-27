@@ -16,6 +16,8 @@ public final class BattlePokemon {
     private int currentHp;
     private StatusCondition status = StatusCondition.NONE;
     private int sleepTurns;
+    /** How long it had to sleep in total: leaving battle starts the count again. */
+    private int sleepLength;
     private int toxicCounter;
     /** Only stats that were changed; everything else is at stage 0. */
     private final Map<Stat, Integer> stages = new EnumMap<>(Stat.class);
@@ -76,6 +78,7 @@ public final class BattlePokemon {
     public boolean isFainted() { return currentHp <= 0; }
     public StatusCondition status() { return status; }
     public int sleepTurns() { return sleepTurns; }
+    int sleepLength() { return sleepLength; }
     public int toxicCounter() { return toxicCounter; }
     public Map<Stat, Integer> stages() { return Map.copyOf(stages); }
     public int stage(Stat stat) { return stages.getOrDefault(stat, 0); }
@@ -149,6 +152,7 @@ public final class BattlePokemon {
     /** Stat changes, confusion, a copied ability and the toxic counter only last while a Pokemon stays in battle. */
     public void leaveBattle() {
         ability.onLeave(this);
+        if (status == StatusCondition.SLEEP) sleepTurns = Math.max(sleepTurns, sleepLength);
         ability = ownAbility;
         entered = false;
         fired = false;
@@ -164,11 +168,12 @@ public final class BattlePokemon {
     }
 
     /** Used only when rebuilding a saved battle (see BattleSnapshots). */
-    void restoreState(int currentHp, StatusCondition status, int sleepTurns, int toxicCounter,
+    void restoreState(int currentHp, StatusCondition status, int sleepTurns, int sleepLength, int toxicCounter,
                       Map<Stat, Integer> stages, int confusionTurns, Ability ability, boolean entered, boolean fired) {
         this.currentHp = currentHp;
         this.status = status;
         this.sleepTurns = sleepTurns;
+        this.sleepLength = sleepLength;
         this.toxicCounter = toxicCounter;
         this.stages.putAll(stages);
         this.confusionTurns = confusionTurns;
@@ -206,7 +211,7 @@ public final class BattlePokemon {
     void setEntered(boolean entered) { this.entered = entered; }
     void setFired(boolean fired) { this.fired = fired; }
     public void setFlinched(boolean flinched) { this.flinched = flinched; }
-    public void setSleepTurns(int turns) { this.sleepTurns = turns; }
+    public void setSleepTurns(int turns) { this.sleepTurns = this.sleepLength = turns; }
     public void decrementSleep(int by) { sleepTurns = Math.max(0, sleepTurns - by); }
     public void incrementToxic() { toxicCounter++; }
 }

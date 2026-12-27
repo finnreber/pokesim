@@ -4,14 +4,18 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * Immutable move definition. {@code accuracy == null} means the move never misses.
  * {@code recoilDivisor} of 4 means the user takes 1/4 of the damage dealt (0 = no recoil).
- * Physical/special is NOT stored here: it depends on the generation, so the Ruleset decides.
+ * {@code category} is null in battles saved before it existed; ask {@link Ruleset#categoryOf}.
  */
 public record Move(String name, PokemonType type, int power, Integer accuracy, int pp,
-                   int priority, StatusCondition ailment, int ailmentChance, int recoilDivisor, MoveEffects effects) {
+                   int priority, StatusCondition ailment, int ailmentChance, int recoilDivisor, MoveEffects effects,
+                   MoveCategory category) {
+
+    private static final Set<String> THAWS_USER = Set.of("flame-wheel", "sacred-fire");
 
     public Move {
         Objects.requireNonNull(name, "name");
@@ -29,6 +33,11 @@ public record Move(String name, PokemonType type, int power, Integer accuracy, i
         if (recoilDivisor < 0) throw new IllegalArgumentException("recoilDivisor must be >= 0");
     }
 
+    public Move(String name, PokemonType type, int power, Integer accuracy, int pp, int priority, StatusCondition ailment,
+                int ailmentChance, int recoilDivisor, MoveEffects effects) {
+        this(name, type, power, accuracy, pp, priority, ailment, ailmentChance, recoilDivisor, effects, null);
+    }
+
     /** A move with no {@link MoveEffects}. */
     public Move(String name, PokemonType type, int power, Integer accuracy, int pp, int priority, StatusCondition ailment,
                 int ailmentChance, int recoilDivisor) {
@@ -44,6 +53,8 @@ public record Move(String name, PokemonType type, int power, Integer accuracy, i
         }
         if (!effects.describe().isEmpty()) parts.add(effects.describe());
         if (name.equals("weather-ball")) parts.add("in weather, takes its type and doubles in power");
+        if (name.equals("growth")) parts.add("twice as much in sun");
+        if (THAWS_USER.contains(name)) parts.add("thaws out the user");
         if (recoilDivisor > 0) parts.add("the user takes 1/" + recoilDivisor + " of the damage");
         if (priority > 0) parts.add("goes first");
         if (priority < 0) parts.add("goes last");
@@ -66,7 +77,9 @@ public record Move(String name, PokemonType type, int power, Integer accuracy, i
         return new Move(name, type, 0, accuracy, pp, 0, ailment, 100, 0);
     }
 
-    /** Used automatically when every move is out of PP. */
+    boolean thawsUser() { return THAWS_USER.contains(name); }
+
+    /** Used automatically when every move is out of PP. Its recoil is a quarter of the user's max HP. */
     public static Move struggle() {
         return new Move("Struggle", PokemonType.TYPELESS, 50, null, 1, 0, StatusCondition.NONE, 0, 4);
     }

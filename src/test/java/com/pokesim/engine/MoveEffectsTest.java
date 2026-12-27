@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 
 /** Stat stages, confusion, flinching, high critical rate, draining and healing. Scripted RNG as in BattleEngineTest. */
 class MoveEffectsTest {
-    private final Gen3Rules rules = new Gen3Rules();
+    private final Gen5Rules rules = new Gen5Rules();
     private static final Move SPLASH = Move.status("Splash", PokemonType.NORMAL, null, 40, StatusCondition.NONE);
     private static final Move SWORDS_DANCE = status(effects(true, new StatChange(Stat.ATTACK, 2)));
 

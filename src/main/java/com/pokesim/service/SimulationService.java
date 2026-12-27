@@ -28,7 +28,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional(readOnly = true)
 public class SimulationService {
-    private static final int LEVEL = 50;
     private static final int MAX_TURNS = 300;   // hard stop: a public endpoint must never loop forever
 
     private final RandomTeams teams;
@@ -44,8 +43,8 @@ public class SimulationService {
         int size = requestedSize != null ? requestedSize : 6;
         Random choices = new Random(seed);
 
-        BattleSide p1 = teams.side(Side.P1, size, LEVEL, choices);
-        BattleSide p2 = teams.side(Side.P2, size, LEVEL, choices);
+        BattleSide p1 = teams.side(Side.P1, size, choices);
+        BattleSide p2 = teams.side(Side.P2, size, choices);
         List<PokemonView> p1Start = views(p1);
         List<PokemonView> p2Start = views(p2);
         Battle battle = new Battle(p1, p2);

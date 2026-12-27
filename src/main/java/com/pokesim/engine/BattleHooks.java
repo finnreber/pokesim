@@ -35,7 +35,9 @@ interface BattleHooks {
 
     /** Plain chances from 0 to 100. */
     default int moveFirstPercent() { return 0; }
-    default int survivePercent() { return 0; }
+    default int survivePercent(BattlePokemon self) { return 0; }
+    /** For attacks that cannot already make the target flinch. */
+    default int flinchPercent() { return 0; }
     /** Added to the move's own critical stage. */
     default int critStage() { return 0; }
     /** Only the first move used can be used again, until the owner leaves battle. */

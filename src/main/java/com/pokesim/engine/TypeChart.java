@@ -31,7 +31,7 @@ public final class TypeChart {
         public TypeChart build() { return new TypeChart(table); }
     }
 
-    /** Gens 2-5: 17 types (no Fairy), Steel resists Ghost and Dark. Used by FireRed (Gen 3). */
+    /** Gens 2-5: 17 types (no Fairy), Steel resists Ghost and Dark. */
     public static TypeChart gen2to5() {
         PokemonType N = PokemonType.NORMAL, F = PokemonType.FIRE, W = PokemonType.WATER,
                 E = PokemonType.ELECTRIC, G = PokemonType.GRASS, I = PokemonType.ICE,
