@@ -160,8 +160,7 @@ export function SoundControls() {
   const change = (patch: Partial<typeof sound>) => { changeSound(patch); setSound(soundSettings()) }
   return (
     <div className="sound" role="group" aria-label="Sound">
-      <button className="toggle" aria-pressed={sound.music} onClick={() => change({ music: !sound.music })}>Music {sound.music ? 'on' : 'off'}</button>
-      <button className="toggle" aria-pressed={sound.effects} onClick={() => change({ effects: !sound.effects })}>Effects {sound.effects ? 'on' : 'off'}</button>
+      <button className="toggle" aria-pressed={sound.effects} onClick={() => change({ effects: !sound.effects })}>Sound {sound.effects ? 'on' : 'off'}</button>
       <label>Volume <input type="range" min={0} max={1} step={0.05} value={sound.volume} onChange={(e) => change({ volume: Number(e.target.value) })} /></label>
     </div>
   )

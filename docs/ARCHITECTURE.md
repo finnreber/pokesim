@@ -151,8 +151,8 @@ event log one event at a time, which drives the animations for live battles and 
 animation the server's state replaces it.
 
 `Stage.tsx` turns each event into pictures and sound as it is shown. `effects.ts` draws attacks on a canvas, one look per
-type, in chunky pixels to match the sprites, and only runs while something is moving. `sound.ts` holds an original battle
-theme, written as notes, and plays it and all effects with Web Audio, so there are no audio files. Browsers allow sound only
+type, in chunky pixels to match the sprites, and only runs while something is moving. `sound.ts` makes every
+sound effect with Web Audio, so there are no audio files, and there is no background music on purpose. Browsers allow sound only
 after a click. With "reduce motion" set in the system, the drawing and the movement are left out.
 
 ## Current simplifications (documented, deliberate)
