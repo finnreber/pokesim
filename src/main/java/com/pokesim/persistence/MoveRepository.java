@@ -1,12 +1,17 @@
 package com.pokesim.persistence;
 
+import com.pokesim.engine.Move;
 import java.util.List;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface MoveRepository extends JpaRepository<MoveEntity, Integer>, JpaSpecificationExecutor<MoveEntity> {
+
+    /** For Metronome, which may turn into any of them. */
+    default List<Move> allForEngine() { return findAll(Sort.by("id")).stream().map(MoveEntity::toEngine).toList(); }
 
     /** The join table has no entity of its own, so a native query is simpler than modelling it. */
     @Query(value = """

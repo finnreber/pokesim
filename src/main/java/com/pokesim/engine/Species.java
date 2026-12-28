@@ -3,7 +3,10 @@ package com.pokesim.engine;
 import java.util.List;
 import java.util.Objects;
 
-public record Species(int dexNumber, String name, List<PokemonType> types, StatBlock baseStats) {
+/** {@code weight} is in tenths of a kilogram, 0 if unknown (battles saved before it existed). */
+public record Species(int dexNumber, String name, List<PokemonType> types, StatBlock baseStats, int weight) {
+    public Species(int dexNumber, String name, List<PokemonType> types, StatBlock baseStats) { this(dexNumber, name, types, baseStats, 0); }
+
     public Species {
         Objects.requireNonNull(name, "name");
         Objects.requireNonNull(baseStats, "baseStats");

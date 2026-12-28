@@ -14,6 +14,7 @@ import com.pokesim.engine.BattleStatus;
 import com.pokesim.engine.JavaRandomSource;
 import com.pokesim.engine.Ruleset;
 import com.pokesim.engine.Side;
+import com.pokesim.persistence.MoveRepository;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
@@ -31,10 +32,12 @@ public class SimulationService {
     private static final int MAX_TURNS = 300;   // hard stop: a public endpoint must never loop forever
 
     private final RandomTeams teams;
+    private final MoveRepository moves;
     private final Ruleset rules;
 
-    public SimulationService(RandomTeams teams, Ruleset rules) {
+    public SimulationService(RandomTeams teams, MoveRepository moves, Ruleset rules) {
         this.teams = teams;
+        this.moves = moves;
         this.rules = rules;
     }
 
@@ -48,7 +51,7 @@ public class SimulationService {
         List<PokemonView> p1Start = views(p1);
         List<PokemonView> p2Start = views(p2);
         Battle battle = new Battle(p1, p2);
-        BattleEngine engine = new BattleEngine(rules, new JavaRandomSource(seed));
+        BattleEngine engine = new BattleEngine(rules, new JavaRandomSource(seed), moves::allForEngine);
 
         List<EventDto> log = new ArrayList<>(engine.begin(battle).stream().map(e -> EventDto.of(0, e)).toList());
         while (battle.status() != BattleStatus.FINISHED && battle.turn() < MAX_TURNS) {
@@ -78,13 +81,13 @@ public class SimulationService {
         }
         if (!bench.isEmpty() && !BattleEngine.isTrapped(battle, side) && random.nextInt(10) == 0) return new Action.Switch(bench.get(random.nextInt(bench.size())));
 
-        List<Integer> usable = bs.active().usableMoves();
+        List<Integer> usable = BattleEngine.usableMoves(battle, side);
         return new Action.UseMove(usable.isEmpty() ? 0 : usable.get(random.nextInt(usable.size())));   // 0 = Struggle
     }
 
     private int randomAlive(BattleSide side, Random random) {
         List<Integer> alive = new ArrayList<>();
-        for (int i = 0; i < side.team().size(); i++) if (!side.team().get(i).isFainted()) alive.add(i);
+        for (int i = 0; i < side.team().size(); i++) if (!side.team().get(i).isFainted() && i != side.activeIndex()) alive.add(i);
         return alive.get(random.nextInt(alive.size()));
     }
 

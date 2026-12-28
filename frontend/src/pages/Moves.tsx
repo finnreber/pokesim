@@ -12,7 +12,7 @@ export function MoveTable({ moves }: { moves: Move[] }) {
           {moves.map((m) => (
             <tr key={m.id}>
               <th scope="row">{pretty(m.name)}</th><td><TypeTag type={m.type} /></td><td>{pretty(m.category)}</td>
-              <td className="num">{m.power || '–'}</td><td className="num">{m.accuracy ? `${m.accuracy}%` : 'Always hits'}</td>
+              <td className="num">{m.power > 1 ? m.power : m.power ? 'Varies' : '–'}</td><td className="num">{m.accuracy ? `${m.accuracy}%` : 'Always hits'}</td>
               <td className="num">{m.pp}</td><td>{sentence(m.description)}</td>
             </tr>
           ))}

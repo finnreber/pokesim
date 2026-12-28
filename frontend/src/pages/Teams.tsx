@@ -153,7 +153,7 @@ export function TeamEditor({ id }: { id: string | null }) {
               {m.learnset.map((move) => (
                 <label key={move.id} className="pick" style={typeColor(move.type)} title={sentence(move.description) || undefined}>
                   <input type="checkbox" checked={m.moveIds.includes(move.id)} disabled={m.moveIds.length >= 4 && !m.moveIds.includes(move.id)} onChange={() => toggle(i, move.id)} />
-                  {pretty(move.name)} <span className="num">{move.category.toLowerCase()} {move.power || ''}</span>
+                  {pretty(move.name)} <span className="num">{move.category.toLowerCase()} {move.power > 1 ? move.power : ''}</span>
                 </label>
               ))}
             </fieldset>

@@ -38,15 +38,16 @@ public class RandomTeams {
         for (SpeciesEntity s : candidates) {
             if (party.size() == size) break;
             List<MoveEntity> learnable = new ArrayList<>(moves.findLearnable(s.getId(), DexService.VERSION_GROUP));
-            List<MoveEntity> damaging = learnable.stream().filter(m -> m.getPower() > 0).toList();
-            if (damaging.isEmpty()) continue;   // a Pokemon with no attack could stall the demo forever
+            // A Pokemon with no attack could stall the demo forever. Ditto gets the opponent's.
+            List<MoveEntity> damaging = learnable.stream().filter(m -> m.getPower() > 0 || m.getName().equals("transform")).toList();
+            if (damaging.isEmpty()) continue;
             MoveEntity firstAttack = damaging.get(random.nextInt(damaging.size()));
             learnable.remove(firstAttack);
             Collections.shuffle(learnable, random);
             List<Move> chosen = new ArrayList<>(List.of(firstAttack.toEngine()));
             learnable.stream().limit(3).forEach(m -> chosen.add(m.toEngine()));
             party.add(BattlePokemon.create(EngineMapper.species(s), Ruleset.LEVEL, chosen,
-                    s.getAbilities().get(random.nextInt(s.getAbilities().size())), item(s, chosen, random), rules));
+                    s.getAbilities().get(random.nextInt(s.getAbilities().size())), item(s, chosen, random), EngineMapper.gender(s, random), rules));
         }
         return new BattleSide(id, party);
     }

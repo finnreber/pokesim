@@ -99,14 +99,30 @@ the end of a turn and so on. Each `Ability` overrides only the hooks it needs, a
 knowing which ability it is talking to. Effects go back through `HookContext`, so they obey the same rules and produce the
 same log as moves do.
 
-A species' abilities are in `pokemon_species.abilities`; those added after Gen 3 are not in the game yet. Abilities that need a mechanic this game lacks
-(infatuation, one-hit KOs, double battles) exist but do nothing, and say so in the UI.
+A species' abilities are in `pokemon_species.abilities`, the hidden one last. Abilities that need a mechanic this game lacks
+(double battles, wild Pokemon) exist but do nothing, and say so in the UI. Mold Breaker works by making the target's
+ability read as NONE while a move is carried out.
 
 Two abilities change a Pokemon's type (Forecast, Color Change). `BattlePokemon.types()` answers with the current type, while
 saved battles keep the original next to it. Weather made by an ability has no turn limit, stored as 0 turns left.
 
-Ditto and Smeargle are missing because all they do is copy moves. Hidden Power is Dark with 70 power for everyone, which is
+Hidden Power is Dark with 70 power for everyone, which is
 what it works out to when every individual value is 31. Deoxys is the Attack Forme.
+
+## Moves with a mechanic of their own
+
+Each is one value of `Special`, stored in the move's effects. `BattleEngine` handles those that are attacks or that change how a
+move is carried out, `SpecialMoves` the rest. What they leave behind is a number under a `Mark` on the Pokemon (gone when it leaves
+battle) or a `SideMark` on a player's half of the field. The first few of each are shown to players, and their order is part of
+the API because log events carry the position.
+
+- **Transform** (Ditto): a `BattlePokemon` keeps its own species, stats and moves next to the current ones and gets them back when
+  it leaves. Saved battles hold both.
+- **Smeargle** knows every move in the database (Chatter will be the exception once it is there), so it needs no Sketch.
+- **Baton Pass** interrupts the turn: the battle waits for a replacement although nobody fainted, `MidTurn` remembers the move that is
+  still to come, and `replaceFainted` finishes the turn.
+- **Power 1** in the database means that the engine works out the power or the damage.
+- **Gender** is rolled from the species' ratio when a battle is created, not chosen in the team editor.
 
 ## Held items
 
@@ -172,6 +188,7 @@ after a click. With "reduce motion" set in the system, the drawing and the movem
 
 ## Current simplifications (documented, deliberate)
 
-No natures or IV/EV customization, entry hazards, screens (Reflect, Light Screen) or forced switching yet.
+No natures or IV/EV customization, and no double battles: moves that need a partner fail.
+Moves that call another move (Metronome, Assist) never pick a two-turn move, and one they pick never lasts several turns.
 IV 31 / EV 0 / neutral nature. Sleep lasts 1-3 lost turns, then the Pokemon wakes and acts the same turn.
 Moves that need a missing mechanic are not seeded; `tools/seed_report.txt` lists them with the reason.

@@ -1,10 +1,12 @@
 package com.pokesim.engine;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Immutable move definition. {@code accuracy == null} means the move never misses.
@@ -75,6 +77,37 @@ public record Move(String name, PokemonType type, int power, Integer accuracy, i
 
     public static Move status(String name, PokemonType type, Integer accuracy, int pp, StatusCondition ailment) {
         return new Move(name, type, 0, accuracy, pp, 0, ailment, 100, 0);
+    }
+
+    /** Taunt stops these. Counter and Bide have no power either, but are attacks. */
+    public boolean isStatus() { return power == 0 && (category == null || category == MoveCategory.STATUS); }
+
+    Move withPower(int power) { return changed(type, power, pp); }
+    Move withType(PokemonType type) { return changed(type, power, pp); }
+    Move withPp(int pp) { return changed(type, power, pp); }
+
+    private Move changed(PokemonType type, int power, int pp) {
+        return new Move(name, type, power, accuracy, pp, priority, ailment, ailmentChance, recoilDivisor, effects, category);
+    }
+
+    /** "fire-spin" -> "Fire Spin". */
+    String label() { return label(name); }
+
+    static String label(String name) {
+        return Arrays.stream(name.split("-")).map(w -> w.substring(0, 1).toUpperCase(Locale.ROOT) + w.substring(1)).collect(Collectors.joining(" "));
+    }
+
+    boolean is(Special special) { return effects.special() == special; }
+
+    /** Whether there is a chance of something extra that Sheer Force would trade for power. */
+    boolean hasSecondaryEffect() {
+        return isDamaging() && (ailmentChance > 0 || effects.confusionChance() > 0 || effects.flinchChance() > 0 || is(Special.TRI_ATTACK)
+                || (!effects.statChanges().isEmpty() && effects.charge() == null
+                        && !(effects.onUser() && effects.statChanges().stream().anyMatch(c -> c.stages() < 0))));
+    }
+
+    boolean canBeBorrowed() {   // shortcut: two-turn moves are left out, include them once a borrowed move can span turns
+        return effects.charge() == null && !effects.stealsItem() && (effects.special() == null || effects.special().canBeBorrowed());
     }
 
     boolean thawsUser() { return THAWS_USER.contains(name); }

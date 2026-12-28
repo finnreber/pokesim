@@ -68,7 +68,6 @@ public final class Gen5Rules implements Ruleset {
     @Override public int confusionSelfHitPercent() { return 50; }
     @Override public int confusionSelfHitPower() { return 40; }
     @Override public int criticalHitMultiplier() { return 2; }
-    @Override public double stabMultiplier() { return 1.5; }
     @Override public int fullParalysisChancePercent() { return 25; }
     @Override public double paralysisSpeedMultiplier() { return 0.25; }
     @Override public int thawChancePercent() { return 20; }

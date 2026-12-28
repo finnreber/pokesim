@@ -379,6 +379,23 @@ class BattleApiIntegrationTest extends IntegrationTestBase {
         assertEquals("FINISHED", JsonPath.read(view(token, id), "$.phase"));
     }
 
+    @Test @DisplayName("Ditto becomes its opponent, keeps its name, and stays that way after the battle is loaded again")
+    void ditto() throws Exception {
+        String token = registerAndLogin();
+        int transform = moves.findLearnable(132, VERSION_GROUP).getFirst().getId();
+        String team = mvc.perform(post("/api/v1/teams").header(AUTH, bearer(token)).contentType(JSON)
+                        .content("{\"name\":\"Copy\",\"members\":[{\"dexNumber\":132,\"ability\":\"IMPOSTER\",\"moveIds\":[" + transform + "]}]}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        String battle = mvc.perform(post("/api/v1/battles/ai").header(AUTH, bearer(token)).contentType(JSON).content(teamRef(JsonPath.read(team, "$.id"))))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        String mine = view(token, JsonPath.read(battle, "$.id"));
+        assertEquals("ditto", JsonPath.read(mine, "$.you.team[0].species"));
+        assertEquals("NONE", JsonPath.read(mine, "$.you.team[0].gender"));
+        int foe = JsonPath.read(mine, "$.opponent.team[0].dexNumber");
+        assertEquals(foe, (int) JsonPath.read(mine, "$.you.team[0].dexNumber"));
+        assertEquals((List<?>) JsonPath.read(mine, "$.opponent.team[0].types"), JsonPath.read(mine, "$.you.team[0].types"));
+    }
+
     @Test @DisplayName("against the AI, an illegal action changes nothing")
     void aiIllegalAction() throws Exception {
         String token = registerAndLogin();

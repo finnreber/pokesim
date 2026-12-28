@@ -10,6 +10,18 @@ interface BattleHooks {
     // ---------------------------------------------------------------- permanent traits
 
     default boolean blocks(StatusCondition status) { return false; }
+    /** Any status condition, in this weather. */
+    default boolean blocksStatusIn(Weather weather) { return false; }
+    default boolean blocksInfatuation() { return false; }
+    /** Self-destruct and the like fail for everyone. */
+    default boolean blocksExplosions() { return false; }
+    /** Roar and Whirlwind. */
+    default boolean blocksForcedSwitch() { return false; }
+    /** Everything that takes HP except attacks and what it pays itself. */
+    default boolean blocksIndirectDamage() { return false; }
+    default boolean weatherproof(Weather weather) { return false; }
+    /** Sends status moves back. */
+    default boolean reflectsMoves() { return false; }
     default boolean blocksConfusion() { return false; }
     default boolean blocksFlinching() { return false; }
     default boolean blocksCriticalHits() { return false; }
@@ -24,13 +36,22 @@ interface BattleHooks {
     default boolean loafs() { return false; }
 
     /** Percentages: 150 means 1.5 times. */
-    default int powerPercent(BattlePokemon self, Move move) { return 100; }
-    default int attackPercent(BattlePokemon self, MoveCategory category) { return 100; }
+    /** The move already has the power it will use. */
+    default int powerPercent(BattlePokemon self, BattlePokemon foe, Move move, Weather weather) { return 100; }
+    default int attackPercent(BattlePokemon self, MoveCategory category, Weather weather) { return 100; }
     default int foeAttackPercent(Move move) { return 100; }
     default int defensePercent(BattlePokemon self, MoveCategory category) { return 100; }
     default int accuracyPercent(MoveCategory category) { return 100; }
-    default int foeAccuracyPercent(Weather weather) { return 100; }
-    default int speedPercent(Weather weather) { return 100; }
+    default int foeAccuracyPercent(BattlePokemon self, Move move, Weather weather) { return 100; }
+    default int speedPercent(BattlePokemon self, Weather weather) { return 100; }
+    /** Of the final damage it does and takes. */
+    default int damagePercent(double effectiveness, boolean crit) { return 100; }
+    default int damageTakenPercent(BattlePokemon self, double effectiveness) { return 100; }
+    /** The bonus for attacks of its own type. */
+    default int stabPercent() { return 150; }
+    default int weightPercent() { return 100; }
+    /** Multiplies every change to its stat stages. */
+    default int stageFactor() { return 1; }
     default int secondaryChancePercent() { return 100; }
 
     /** Plain chances from 0 to 100. */
@@ -40,6 +61,29 @@ interface BattleHooks {
     default int flinchPercent() { return 0; }
     /** Added to the move's own critical stage. */
     default int critStage() { return 0; }
+    /** The opponent's stat stages do not matter to it. */
+    default boolean ignoresStages() { return false; }
+    /** The opponent's ability cannot get in the way of its moves. */
+    default boolean ignoresAbilities() { return false; }
+    /** Reflect, Light Screen, Safeguard and Mist. */
+    default boolean ignoresScreens() { return false; }
+    /** Normal and Fighting moves. */
+    default boolean hitsGhosts() { return false; }
+    /** Moves it uses, and moves used against it. */
+    default boolean neverMisses() { return false; }
+    default boolean alwaysHitsMostTimes() { return false; }
+    default boolean tradesSecondaryEffects() { return false; }
+    /** The type its moves take, or null. */
+    default PokemonType moveType() { return null; }
+    default int priorityBonus(Move move) { return 0; }
+    /** Among moves of the same priority. */
+    default boolean movesLast() { return false; }
+    default boolean healsFromPoison() { return false; }
+    /** The opponent does not eat berries. */
+    default boolean spoilsBerries() { return false; }
+    /** Berries that wait for a quarter of its HP work at half already. */
+    default boolean eatsEarly() { return false; }
+
     /** Only the first move used can be used again, until the owner leaves battle. */
     default boolean locksMove() { return false; }
     /** The opponent cannot take or knock off the owner's item. */
@@ -63,6 +107,16 @@ interface BattleHooks {
     default void onImmune(HookContext ctx, Move move) { }
     /** The opponent's move touched the owner and did damage. */
     default void onContact(HookContext ctx) { }
+    /** The owner's move touched the opponent and did damage. */
+    default void onTouch(HookContext ctx) { }
+    default void onCrit(HookContext ctx) { }
+    default void onFlinch(HookContext ctx) { }
+    /** The opponent lowered one of its stats. */
+    default void onStatDropped(HookContext ctx) { }
+    /** The opponent's move knocked the owner out. */
+    default void onKnockedOut(HookContext ctx, boolean contact) { }
+    /** The owner's move knocked the opponent out. */
+    default void onKnockout(HookContext ctx) { }
     /** Once after each move that took HP from the owner and left it standing. */
     default void onHit(HookContext ctx, Move move) { }
     /** The opponent gave the owner a status condition. */

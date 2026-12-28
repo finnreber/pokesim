@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { BattleEvent, Pokemon, Side } from './api'
+import type { BattleEvent, Pokemon, Side, SideEffect } from './api'
 import { createEffects, type Effects, PALETTE } from './effects'
 import { applyEvent, delay, type Field, pretty, readable, sentence, STATS, statusName } from './replay'
 import { changeSound, type Effect, playCast, playEffect, soundSettings } from './sound'
@@ -48,13 +48,13 @@ export function useStage(you: Side | null) {
   return { field, log, current, playing, play, skip, show, setLog }
 }
 
-function Plate({ p, name, showHp }: { p: Pokemon; name: string; showHp: boolean }) {
+function Plate({ p, name, showHp, effects }: { p: Pokemon; name: string; showHp: boolean; effects: SideEffect[] }) {
   const percent = Math.ceil((100 * p.currentHp) / p.maxHp)
   const changes = Object.entries(p.stages).filter(([, stage]) => stage !== 0)
   return (
     <div className="plate">
       <div className="plate-owner"><span>{name}</span>{p.ability.name !== 'NONE' && <span title={p.ability.description}>{pretty(p.ability.name)}</span>}</div>
-      <div className="plate-name"><strong>{pretty(p.species)}</strong> <span>Lv {p.level}</span></div>
+      <div className="plate-name"><strong>{pretty(p.species)}{p.gender !== 'NONE' && <span className="gender" role="img" aria-label={p.gender.toLowerCase()} data-gender={p.gender}>{p.gender === 'MALE' ? '♂' : '♀'}</span>}</strong> <span>Lv {p.level}</span></div>
       {p.item && <div className="plate-item" title={p.item.description}>Holding {pretty(p.item.name)}</div>}
       <div className="hp" role="meter" aria-label={`${pretty(p.species)} HP`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}
         data-level={percent > 50 ? 'high' : percent > 20 ? 'mid' : 'low'}>
@@ -67,6 +67,7 @@ function Plate({ p, name, showHp }: { p: Pokemon; name: string; showHp: boolean 
         {p.conditions.map((c) => <span key={c} className="status">{c.toLowerCase()}</span>)}
         <span className="num">{showHp ? `${p.currentHp} / ${p.maxHp}` : `${percent}%`}</span>
       </div>
+      {effects.length > 0 && <div className="plate-item">{effects.map(pretty).join(', ')}</div>}
       {changes.length > 0 && (
         <ul className="stages" aria-label="Stat changes">
           {changes.map(([stat, stage]) => <li key={stat} data-down={stage < 0 || undefined}>{sentence(STATS[stat])} {stage > 0 ? `+${stage}` : `−${-stage}`}</li>)}
@@ -141,11 +142,11 @@ function useEffects(current: Current | null, field: Field, near: Side, silent: b
       case 'RESIDUAL_DAMAGE': case 'RECOIL': case 'CONFUSION_DAMAGE': sound('hurt'); fx?.impact(residualType(e.message), here, false); break
       case 'HEALED': sound('heal'); fx?.aura(['#ffffff', '#8ff0a8', '#3ecf6c'], here, true); break
       case 'STAT_CHANGED': sound(e.amount > 0 ? 'up' : 'down'); fx?.aura(e.amount > 0 ? ['#fff2a8', '#ffb53e'] : ['#9ab4ff', '#4a63c8'], here, e.amount > 0); break
-      case 'STATUS_INFLICTED': case 'CONFUSED': case 'SEEDED': case 'TRAPPED': sound('status'); fx?.aura(PALETTE.POISON, here, false); break
-      case 'PROTECTED': case 'SUBSTITUTE_MADE': sound('guard'); fx?.shield(here); break
+      case 'STATUS_INFLICTED': case 'CONFUSED': case 'SEEDED': case 'TRAPPED': case 'MARKED': sound('status'); fx?.aura(PALETTE.POISON, here, false); break
+      case 'PROTECTED': case 'SUBSTITUTE_MADE': case 'SIDE_MARKED': sound('guard'); fx?.shield(here); break
       case 'MISSED': case 'NO_EFFECT': case 'FAILED': sound('miss'); break
       case 'FAINTED': sound('faint'); break
-      case 'SWITCH': sound('enter'); fx?.enter(p.types[0], here); break
+      case 'SWITCH': case 'TRANSFORMED': sound('enter'); fx?.enter(p.types[0], here); break
       case 'ABILITY': case 'ITEM': sound('select'); break
     }
   }, [current])
@@ -185,7 +186,7 @@ export function Stage({ field, near, nearName, farName, current, message, note, 
           {mine && callout(mine) && <b key={`c${mine.id}`} className="callout" data-kind={mine.type} aria-hidden="true">{callout(mine)}</b>}
         </div>
         <div className="info">
-          <Plate p={p} name={name} showHp={back} />
+          <Plate p={p} name={name} showHp={back} effects={field[side].effects} />
           <Party team={team} label={name} />
           {!back && note && <blockquote className="says">{note}</blockquote>}
         </div>

@@ -10,6 +10,11 @@ public final class MoveSlot {
         this.pp = move.pp();
     }
 
+    MoveSlot(Move move, int pp) {
+        this.move = move;
+        this.pp = pp;
+    }
+
     public Move move() { return move; }
     public int pp() { return pp; }
     void setPp(int pp) { this.pp = pp; }

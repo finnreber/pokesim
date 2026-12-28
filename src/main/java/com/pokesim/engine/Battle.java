@@ -15,6 +15,9 @@ public final class Battle {
     /** Turns left; 0 means it stays until replaced. */
     private int weatherTurns;
 
+    /** Null unless the current turn is waiting for a choice before it can go on. */
+    private MidTurn midTurn;
+
     public Battle(BattleSide p1, BattleSide p2) {
         this.p1 = p1;
         this.p2 = p2;
@@ -26,6 +29,9 @@ public final class Battle {
     public Set<Side> pendingReplacements() { return pendingReplacements; }
     /** Null while in progress, and also null for a draw (check status == FINISHED). */
     public Side winner() { return winner; }
+
+    public MidTurn midTurn() { return midTurn; }
+    void setMidTurn(MidTurn midTurn) { this.midTurn = midTurn; }
 
     public Weather weather() { return weather; }
     public int weatherTurns() { return weatherTurns; }

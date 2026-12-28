@@ -8,8 +8,12 @@ import { ErrorText, Sprite, typeColor } from '../ui'
 const LOCKS = {
   CHARGING: (name: string, move: string) => `${name} is in the middle of ${move}. Choose it again to attack.`,
   RECHARGING: (name: string, move: string) => `${name} must rest after ${move}. Choose it to pass this turn.`,
+  ENCORE: (name: string, move: string) => `${name} got an encore and can only use ${move} for now.`,
   CHOICE: (name: string, move: string) => `Choice Band: ${name} can only use ${move} until it switches out.`,
 }
+
+/** The server sends 1 for moves whose power depends on the situation. */
+const power = (n: number) => (n > 1 ? ` power ${n}` : '')
 
 /** Makes the finished battle public, then shows and copies its link. */
 function ShareReplay({ id }: { id: string }) {
@@ -150,7 +154,7 @@ export function BattlePage({ id }: { id: string }) {
     : sending ? `${foeName} is thinking…`
       : over ? { YOU: 'You win!', OPPONENT: `${battle.ai ? 'The AI' : foeName} wins.`, DRAW: "It's a draw." }[battle.winner!] + rating
         : !battle.awaitingYourAction ? `Waiting for ${foeName}…`
-          : mustReplace ? `${pretty(active.species)} fainted. Who goes next?`
+          : mustReplace ? active.fainted ? `${pretty(active.species)} fainted. Who goes next?` : `Who takes over from ${pretty(active.species)}?`
             : `What will ${pretty(active.species)} do?`
 
   return (
@@ -167,11 +171,11 @@ export function BattlePage({ id }: { id: string }) {
             {!mustReplace && (
               <div className="moves" role="group" aria-label="Moves">
                 {struggling
-                  ? <button disabled={!canAct} onClick={() => act('MOVE', 0)}>Struggle <small>No move it can use has PP left</small></button>
+                  ? <button disabled={!canAct} onClick={() => act('MOVE', 0)}>Struggle <small>It has no move left to use</small></button>
                   : active.moves!.map((m, i) => (
                     <button key={i} disabled={!canAct || !battle.usableMoves.includes(i)} style={typeColor(m.type)} onClick={() => act('MOVE', i)}>
                       {pretty(m.name)}
-                      <small>{pretty(m.type)}, {m.power ? `${m.category?.toLowerCase() ?? ''} power ${m.power}` : 'status'}<span className="num">PP {m.pp}/{m.maxPp}</span></small>
+                      <small>{pretty(m.type)}, {m.power ? `${m.category?.toLowerCase() ?? ''}${power(m.power)}` : 'status'}<span className="num">PP {m.pp}/{m.maxPp}</span></small>
                       {m.description && <small>{sentence(m.description)}</small>}
                     </button>
                   ))}
@@ -188,8 +192,8 @@ export function BattlePage({ id }: { id: string }) {
                 </button>
               ))}
             </div>
-            {battle.trapped && !mustReplace && (!battle.moveLock || battle.moveLock === 'CHOICE') && battle.you.team.length > 1 && (
-              <p className="hint">{active.conditions.includes('TRAPPED') ? `${pretty(active.species)} is trapped and cannot switch out.`
+            {battle.trapped && !mustReplace && (!battle.moveLock || ['CHOICE', 'ENCORE'].includes(battle.moveLock)) && battle.you.team.length > 1 && (
+              <p className="hint">{active.conditions.includes('TRAPPED') || active.conditions.includes('INGRAINED') ? `${pretty(active.species)} is trapped and cannot switch out.`
                 : `${pretty(battle.opponent.team[battle.opponent.activeIndex].ability.name)} keeps ${pretty(active.species)} from switching out.`}</p>
             )}
             <button className="quiet" disabled={sending || stage.playing} onClick={forfeit}>Give up</button>
