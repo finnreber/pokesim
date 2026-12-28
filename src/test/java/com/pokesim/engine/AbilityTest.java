@@ -40,6 +40,63 @@ class AbilityTest {
 
     private int damage(BattlePokemon a, BattlePokemon d, Move m) { return new DamageCalculator(rules).calculate(a, d, m, false, 100); }
 
+    // ---------------------------------------------------------------- abilities of Gen 4 and 5
+
+    @Test @DisplayName("abilities that change damage")
+    void damageChanges() {
+        BattlePokemon plain = foe(SPLASH), full = with(Ability.MULTISCALE, SPLASH), tough = with(Ability.UNAWARE, SPLASH);
+        int normal = damage(with(Ability.NONE, SURF), plain, SURF);
+        assertEquals(1.5, (double) damage(with(Ability.TECHNICIAN, SURF), plain, SURF) / normal, 0.1);
+        assertEquals(0.5, (double) damage(with(Ability.NONE, SURF), full, SURF) / normal, 0.1);
+        full.takeDamage(1);
+        assertEquals(normal, damage(with(Ability.NONE, SURF), full, SURF));
+        assertEquals(2 / 1.5, (double) damage(with(Ability.ADAPTABILITY, TOUCH), plain, TOUCH) / damage(with(Ability.NONE, TOUCH), plain, TOUCH), 0.1);
+        BattlePokemon strong = with(Ability.NONE, SURF);
+        strong.changeStage(Stat.SP_ATTACK, 6);
+        assertEquals(normal, damage(strong, tough, SURF));
+        Move flail = new Move("flail", PokemonType.WATER, 1, 100, 20, 0, StatusCondition.NONE, 0, 0, MoveEffects.only(0, 0, null, Special.FLAIL));
+        BattlePokemon desperate = with(Ability.NONE, SURF), technician = with(Ability.TECHNICIAN, SURF);
+        desperate.takeDamage(199);
+        technician.takeDamage(199);
+        assertEquals(damage(desperate, plain, flail), damage(technician, plain, flail));   // 200 power now, whatever the move says
+    }
+
+    @Test @DisplayName("Moxie, Defiant, Contrary, Simple and Regenerator react")
+    void reactions() {
+        BattlePokemon moxie = with(Ability.MOXIE, PokemonType.NORMAL, 100, TOUCH), weak = with(Ability.NONE, SPLASH);
+        weak.takeDamage(199);
+        turn(battle(List.of(moxie), List.of(weak, foe(SPLASH))), 15, 15);
+        assertEquals(1, moxie.stage(Stat.ATTACK));
+
+        for (var expected : java.util.Map.of(Ability.DEFIANT, 1, Ability.CONTRARY, 1, Ability.SIMPLE, -2, Ability.NONE, -1).entrySet()) {
+            BattlePokemon p = with(expected.getKey(), SPLASH);
+            turn(battle(foe(GROWL), p));
+            assertEquals(expected.getValue(), p.stage(Stat.ATTACK), expected.getKey().name());
+        }
+
+        BattlePokemon tired = with(Ability.REGENERATOR, SPLASH);
+        tired.takeDamage(100);
+        new BattleEngine(rules, new ScriptedRandom()).resolveTurn(battle(List.of(tired, foe(SPLASH)), List.of(foe(SPLASH))), new Action.Switch(1), move(0));
+        assertEquals(166, tired.currentHp());
+    }
+
+    @Test @DisplayName("Poison Heal gains from poison, Magic Guard loses nothing to it, Prankster goes first, Mold Breaker ignores Levitate")
+    void otherNewAbilities() {
+        for (var expected : java.util.Map.of(Ability.POISON_HEAL, 125, Ability.MAGIC_GUARD, 100, Ability.NONE, 75).entrySet()) {
+            BattlePokemon p = with(expected.getKey(), SPLASH);
+            p.takeDamage(100);
+            p.setStatus(StatusCondition.POISON);
+            turn(battle(foe(SPLASH), p));
+            assertEquals(expected.getValue(), p.currentHp(), expected.getKey().name());
+        }
+        List<BattleEvent> events = turn(battle(foe(SPLASH), with(Ability.PRANKSTER, SPLASH)));
+        assertEquals(List.of(Side.P2, Side.P1), sidesOf(events, EventType.MOVE_USED));
+
+        BattlePokemon floating = with(Ability.LEVITATE, SPLASH);
+        assertEquals(1, count(turn(battle(with(Ability.MOLD_BREAKER, PokemonType.NORMAL, 60, EARTHQUAKE), floating), 15, 15), EventType.DAMAGE));
+        assertEquals(1, count(turn(battle(with(Ability.NONE, PokemonType.NORMAL, 60, EARTHQUAKE), floating)), EventType.NO_EFFECT));
+    }
+
     // ---------------------------------------------------------------- entering and leaving
 
     @Test @DisplayName("Intimidate acts at the start and on every entry, once each time")

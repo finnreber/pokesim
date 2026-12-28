@@ -76,7 +76,7 @@ class DamageCalculatorTest {
                 java.util.List.of(Fixtures.TACKLE));
         Species weak = new Species(1, "Weakling", java.util.List.of(PokemonType.NORMAL), new StatBlock(1, 1, 1, 1, 1, 1));
         BattlePokemon attacker = new BattlePokemon(weak, 50, new StatBlock(200, 1, 1, 1, 1, 50), java.util.List.of(weakGrass));
-        assertEquals(0.25, calc.effectiveness(weakGrass, target));
+        assertEquals(0.25, calc.effectiveness(weakGrass, attacker, target));
         assertEquals(1, calc.calculate(attacker, target, weakGrass, false, 85));
     }
 
@@ -85,6 +85,6 @@ class DamageCalculatorTest {
         Move rockThrow = Move.damaging("Rock Throw", PokemonType.ROCK, 50, 90, 15);
         Species s = new Species(6, "Charizard", java.util.List.of(PokemonType.FIRE, PokemonType.FLYING), new StatBlock(1, 1, 1, 1, 1, 1));
         BattlePokemon target = new BattlePokemon(s, 50, new StatBlock(200, 100, 100, 100, 100, 50), java.util.List.of(Fixtures.TACKLE));
-        assertEquals(4.0, calc.effectiveness(rockThrow, target));
+        assertEquals(4.0, calc.effectiveness(rockThrow, target, target));
     }
 }

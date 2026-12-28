@@ -29,7 +29,6 @@ public interface Ruleset {
     int confusionSelfHitPercent();
     int confusionSelfHitPower();
     int criticalHitMultiplier();
-    double stabMultiplier();
     int fullParalysisChancePercent();
     double paralysisSpeedMultiplier();
     int thawChancePercent();

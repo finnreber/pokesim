@@ -13,18 +13,23 @@ export type Team = {
   members: { dexNumber: number; species: string; ability: string; item: string; moves: { id: number; name: string }[] }[]
 }
 export type Pokemon = {
-  dexNumber: number; species: string; types: string[]; level: number; currentHp: number; maxHp: number
+  dexNumber: number; species: string; types: string[]; gender: 'MALE' | 'FEMALE' | 'NONE'; level: number; currentHp: number; maxHp: number
   status: string; fainted: boolean; stages: Record<string, number>; confused: boolean; ability: Ability
   item: Item | null; hidden: boolean; conditions: Condition[]
+  /** What it looked like before Transform, only while events are being shown. */
+  own?: Pick<Pokemon, 'dexNumber' | 'types' | 'ability'>
   moves: { name: string; type: string; category: string | null; power: number; pp: number; maxPp: number; description: string }[] | null
 }
-export type Condition = 'SUBSTITUTE' | 'SEEDED' | 'TRAPPED'
+export type Condition = 'SUBSTITUTE' | 'SEEDED' | 'TRAPPED' | Mark
+export type Mark = 'INFATUATED' | 'TAUNTED' | 'ENCORED' | 'DISABLED' | 'TORMENTED' | 'DROWSY' | 'CURSED' | 'NIGHTMARE' | 'PERISHING' | 'INGRAINED' | 'FOCUSED' | 'IDENTIFIED'
+/** On one player's half of the field, whoever stands there. */
+export type SideEffect = 'REFLECT' | 'LIGHT_SCREEN' | 'SAFEGUARD' | 'MIST' | 'SPIKES'
 export type Weather = 'NONE' | 'RAIN' | 'SUN' | 'SANDSTORM' | 'HAIL'
-export type SideView = { username: string; activeIndex: number; team: Pokemon[] }
+export type SideView = { username: string; activeIndex: number; effects: SideEffect[]; team: Pokemon[] }
 export type Battle = {
   id: string; phase: 'WAITING_FOR_OPPONENT' | 'AWAITING_ACTIONS' | 'AWAITING_REPLACEMENT' | 'FINISHED'
   turn: number; youAre: Side; awaitingYourAction: boolean; winner: 'YOU' | 'OPPONENT' | 'DRAW' | null
-  usableMoves: number[]; moveLock: 'CHARGING' | 'RECHARGING' | 'CHOICE' | null
+  usableMoves: number[]; moveLock: 'CHARGING' | 'RECHARGING' | 'CHOICE' | 'ENCORE' | null
   weather: Weather; weatherTurns: number
   trapped: boolean; you: SideView; opponent: SideView | null; ratingChange: number | null; ai: { comment: string | null; source: 'LLM' | 'RULES' | null } | null
 }

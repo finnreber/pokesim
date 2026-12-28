@@ -6,22 +6,29 @@ import com.pokesim.engine.BattleEngine;
 import com.pokesim.engine.BattlePokemon;
 import com.pokesim.engine.BattleSide;
 import com.pokesim.engine.DamageCalculator;
+import com.pokesim.engine.Gender;
 import com.pokesim.engine.Item;
+import com.pokesim.engine.Mark;
 import com.pokesim.engine.Move;
 import com.pokesim.engine.MoveEffects;
 import com.pokesim.engine.MoveSlot;
-import com.pokesim.engine.Ruleset;
 import com.pokesim.engine.PokemonType;
+import com.pokesim.engine.Ruleset;
 import com.pokesim.engine.Side;
+import com.pokesim.engine.SideMark;
 import com.pokesim.engine.Special;
-import com.pokesim.engine.Weather;
+import com.pokesim.engine.Stat;
 import com.pokesim.engine.StatusCondition;
+import com.pokesim.engine.Weather;
 import com.pokesim.persistence.PendingAction;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
 /**
@@ -83,10 +90,10 @@ public class AiOpponent {
         BattlePokemon foe = battle.side(me.opponent()).active();
         BattlePokemon active = side.active();
         List<Option> options = new ArrayList<>();
-        for (int i : active.usableMoves()) {
+        for (int i : BattleEngine.usableMoves(battle, me)) {
             MoveSlot slot = active.moves().get(i);
-            options.add(new Option(new PendingAction(ActionKind.MOVE, i), "Use " + describe(slot.move(), foe),
-                    moveScore(active, foe, slot.move(), battle.activeWeather())));
+            options.add(new Option(new PendingAction(ActionKind.MOVE, i), "Use " + describe(slot.move(), active, foe),
+                    Math.max(moveScore(active, foe, slot.move(), battle.activeWeather()), teamScore(battle, me, slot.move().effects().special()))));
         }
         if (options.isEmpty()) {
             options.add(new Option(new PendingAction(ActionKind.MOVE, 0), "Use Struggle", moveScore(active, foe, Move.struggle(), battle.activeWeather())));
@@ -95,7 +102,7 @@ public class AiOpponent {
         for (int i : bench(side)) {
             BattlePokemon p = side.team().get(i);
             options.add(new Option(new PendingAction(ActionKind.SWITCH, i), "Switch to " + describe(p)
-                    + ", moves: " + String.join("; ", p.moves().stream().filter(s -> s.pp() > 0).map(s -> describe(s.move(), foe)).toList()),
+                    + ", moves: " + String.join("; ", p.moves().stream().filter(s -> s.pp() > 0).map(s -> describe(s.move(), p, foe)).toList()),
                     bestDamage(p, foe, battle.activeWeather()) * SWITCH_DISCOUNT));
         }
         return options;
@@ -125,13 +132,14 @@ public class AiOpponent {
         Integer accuracy = weather.accuracy(move);
         double hitChance = accuracy == null ? 1 : accuracy / 100.0;
         if (move.isDamaging()) {
+            if (BattleEngine.wouldFail(user, foe, move)) return 0;
             int damage = Math.min(foe.currentHp(),
                     (int) (move.effects().averageHits() * calculator.calculate(user, foe, move, false, AVERAGE_ROLL, weather)));
             int drained = Math.min(user.maxHp() - user.currentHp(), damage * move.effects().drainPercent() / 100);
             // Two-turn moves deal their damage half as often, and the foe sees them coming.
             boolean charges = move.effects().charge() != null && !weather.skipsCharge(move);
             double pace = charges || move.effects().recharge() ? 0.55 : 1;
-            return hitChance * pace * (damage + drained);
+            return hitChance * pace * worth(move.effects().special()) * (damage + drained);
         }
         MoveEffects effects = move.effects();
         if (effects.healPercent() > 0) {
@@ -148,6 +156,15 @@ public class AiOpponent {
                 && effects.statChanges().stream().anyMatch(c -> Math.abs(changed.stage(c.stat())) < 2
                         && (effects.onUser() || !foe.ability().blocksStatDrop(c.stat())));
         return worthwhile ? hitChance * 0.25 * foe.maxHp() : 0;
+    }
+
+    /** Attacks that cost the user something, or that the foe can answer. */
+    private static double worth(Special special) {
+        return special == null ? 1 : switch (special) {
+            case SELF_KO -> 0.4;
+            case FOCUS_PUNCH, DELAYED -> 0.5;
+            default -> 1;
+        };
     }
 
     private double bestAttack(BattlePokemon user, BattlePokemon foe, Weather weather) {
@@ -176,6 +193,38 @@ public class AiOpponent {
             case SUBSTITUTE -> !user.hasSubstitute() && user.currentHp() * 2 > user.maxHp() ? 0.2 * foe.maxHp() : 0;
             case LEECH_SEED -> foe.conditions().seeded() || foe.types().contains(PokemonType.GRASS) ? 0 : 0.35 * foe.maxHp();
             case PREVENT_ESCAPE -> foe.conditions().trapped() ? 0 : 0.1 * foe.maxHp();
+            case TRANSFORM -> user.has(Mark.TRANSFORMED) || foe.has(Mark.TRANSFORMED) || foe.hasSubstitute() ? 0 : 0.5 * foe.maxHp();
+            case SLEEP_TALK -> user.status() == StatusCondition.SLEEP ? 0.4 * foe.maxHp() : 0;
+            case ATTRACT -> foe.has(Mark.INFATUATED) || user.gender() == foe.gender() || user.gender() == Gender.NONE || foe.gender() == Gender.NONE ? 0 : 0.3 * foe.maxHp();
+            case YAWN -> foe.has(Mark.DROWSY) || foe.status() != StatusCondition.NONE || foe.ability().blocks(StatusCondition.SLEEP) ? 0 : 0.3 * foe.maxHp();
+            case NIGHTMARE -> foe.status() != StatusCondition.SLEEP || foe.has(Mark.NIGHTMARE) ? 0 : 0.35 * foe.maxHp();
+            case CURSE -> user.types().contains(PokemonType.GHOST) ? (foe.has(Mark.CURSED) || user.currentHp() * 4 < user.maxHp() * 3 ? 0 : 0.35 * foe.maxHp())
+                    : user.stage(Stat.ATTACK) < 2 && user.currentHp() * 2 > user.maxHp() ? 0.25 * foe.maxHp() : 0;
+            case BELLY_DRUM -> user.stage(Stat.ATTACK) < 2 && user.currentHp() * 5 > user.maxHp() * 4 ? 0.35 * foe.maxHp() : 0;
+            case TAUNT -> foe.has(Mark.TAUNTED) || foe.moves().stream().allMatch(s -> s.move().isDamaging()) ? 0 : 0.15 * foe.maxHp();
+            case INGRAIN -> user.has(Mark.INGRAINED) ? 0 : 0.15 * foe.maxHp();
+            case PAIN_SPLIT -> Math.max(0, (foe.currentHp() - user.currentHp()) / 2.0);
+            case METRONOME, ASSIST, NATURE_POWER -> 0.15 * foe.maxHp();
+            default -> 0;
+        };
+    }
+
+    /** Moves that are about more than the two Pokemon in battle, or that matter most when the user is in trouble. */
+    private static double teamScore(Battle battle, Side me, Special special) {
+        if (special == null) return 0;
+        BattleSide mine = battle.side(me), theirs = battle.side(me.opponent());
+        BattlePokemon user = mine.active(), foe = theirs.active();
+        boolean low = user.currentHp() * 5 < user.maxHp() * 2;
+        return switch (special) {
+            case REST -> low && !user.ability().blocks(StatusCondition.SLEEP) ? 0.5 * user.maxHp() : 0;
+            case SWALLOW -> low && user.has(Mark.STOCKPILE) ? 0.4 * user.maxHp() : 0;
+            case WISH -> low && !mine.marks().containsKey(SideMark.WISH) ? 0.3 * user.maxHp() : 0;
+            case CURE_TEAM -> 0.12 * foe.maxHp() * mine.team().stream().filter(p -> !p.isFainted() && p.status() != StatusCondition.NONE).count();
+            case REFRESH -> user.status() == StatusCondition.NONE || user.status() == StatusCondition.SLEEP || user.status() == StatusCondition.FREEZE ? 0 : 0.2 * foe.maxHp();
+            case REFLECT -> mine.marks().containsKey(SideMark.REFLECT) || low ? 0 : 0.2 * foe.maxHp();
+            case LIGHT_SCREEN -> mine.marks().containsKey(SideMark.LIGHT_SCREEN) || low ? 0 : 0.2 * foe.maxHp();
+            case SPIKES -> low ? 0 : (3 - theirs.marks().getOrDefault(SideMark.SPIKES, 0)) * 0.03 * foe.maxHp()
+                    * theirs.team().stream().filter(p -> p != foe && !p.isFainted()).count();
             default -> 0;
         };
     }
@@ -189,25 +238,31 @@ public class AiOpponent {
                 .append("\nOpponent's active Pokemon: ").append(describe(foe.active())).append("\nOpponent's bench: ")
                 .append(bench(foe).isEmpty() ? "none" : String.join("; ", bench(foe).stream().map(i -> describe(foe.team().get(i))).toList()))
                 .append(battle.weather() == Weather.NONE ? "" : "\nWeather: " + battle.weather() + (battle.weatherTurns() == 0 ? ", until replaced" : ", " + battle.weatherTurns() + " turns left"))
-                .append("\n\nOptions:\n");
+                .append(effects("your", battle.side(me))).append(effects("the opponent's", foe)).append("\n\nOptions:\n");
         for (int i = 0; i < options.size(); i++) text.append(i + 1).append(". ").append(options.get(i).text()).append('\n');
         return text.toString();
     }
 
+    private static String effects(String whose, BattleSide side) {
+        String effects = side.marks().keySet().stream().filter(SideMark::visible).map(m -> m.name().toLowerCase(Locale.ROOT)).sorted().collect(Collectors.joining(", "));
+        return effects.isEmpty() ? "" : "\nOn " + whose + " side: " + effects;
+    }
+
     private static String describe(BattlePokemon p) {
-        return p.name() + " (" + p.types() + ", level " + p.level() + ", " + p.currentHp() + "/" + p.maxHp() + " HP, ability " + p.ability().label()
+        return p.name() + " (" + (p.gender() == Gender.NONE ? "" : p.gender().name().toLowerCase(Locale.ROOT) + ", ") + p.types() + ", level " + p.level() + ", " + p.currentHp() + "/" + p.maxHp() + " HP, ability " + p.ability().label()
                 + (p.status() == StatusCondition.NONE ? "" : ", " + p.status()) + (p.isConfused() ? ", confused" : "")
                 + (p.isHidden() ? ", out of reach of most moves this turn" : "")
                 + (p.hasSubstitute() ? ", behind a substitute" : "") + (p.conditions().seeded() ? ", seeded" : "")
                 + (p.conditions().trapped() ? ", trapped" : "")
+                + Arrays.stream(Mark.values()).filter(m -> m.visible() && p.has(m)).map(m -> ", " + m.name().toLowerCase(Locale.ROOT)).collect(Collectors.joining())
                 + (p.stages().isEmpty() ? "" : ", stat stages " + p.stages()) + ")";
     }
 
-    private String describe(Move move, BattlePokemon foe) {
+    private String describe(Move move, BattlePokemon user, BattlePokemon foe) {
         String accuracy = move.accuracy() == null ? "never misses" : move.accuracy() + "% accuracy";
         String extra = move.describe().isEmpty() ? "" : ", " + move.describe();
         String effect = move.isDamaging()
-                ? "power " + move.power() + ", x" + calculator.effectiveness(move, foe) + " vs opponent's active" : "no damage";
+                ? (move.power() > 1 ? "power " + move.power() : "varying power") + ", x" + calculator.effectiveness(move, user, foe) + " vs opponent's active" : "no damage";
         return move.name() + " (" + move.type() + ", " + effect + ", " + accuracy + extra + ")";
     }
 

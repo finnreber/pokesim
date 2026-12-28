@@ -13,13 +13,27 @@ interface HookContext {
     void healSelf(int amount);
     void cureSelf();
     void endConfusion();
-    void raiseSelfStat(Stat stat);
+    default void raiseSelfStat(Stat stat) { changeSelfStat(stat, 1); }
+    void changeSelfStat(Stat stat, int by);
     /** NONE while it is suppressed. */
     Weather weather();
     /** Lasts until something else replaces it. */
     void startWeather(Weather weather);
     void changeSelfType(PokemonType type);
     void hurtFoe(int amount);
+    void hurtSelf(int amount);
     /** Logs the held item and removes it. */
     void useUp();
+    /** Gets an item it does not have now. */
+    void takeItem(Item item);
+    void stealItem();
+    void infatuateFoe();
+    /** The move the opponent just used. */
+    void disableFoeMove();
+    /** Turns into the opponent. */
+    void transform();
+    /** Whether this move would be super effective against the owner, or knock it out at once. */
+    boolean threatens(Move move);
+    /** Logs a line that changes nothing. */
+    void say(String message);
 }

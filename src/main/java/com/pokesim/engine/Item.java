@@ -24,20 +24,20 @@ public enum Item implements BattleHooks {
         }
     },
     CHOICE_BAND(Kind.OTHER, "Physical attacks are 50% stronger, but only the first move chosen can be used until it switches out.") {
-        @Override public int attackPercent(BattlePokemon self, MoveCategory c) { return c == MoveCategory.PHYSICAL ? 150 : 100; }
+        @Override public int attackPercent(BattlePokemon self, MoveCategory c, Weather w) { return c == MoveCategory.PHYSICAL ? 150 : 100; }
         @Override public boolean locksMove() { return true; }
     },
     QUICK_CLAW(Kind.OTHER, "20% chance to move first.") { @Override public int moveFirstPercent() { return 20; } },
     FOCUS_BAND(Kind.OTHER, "10% chance to survive a knockout with 1 HP.") { @Override public int survivePercent(BattlePokemon self) { return 10; } },
     SCOPE_LENS(Kind.OTHER, "Lands critical hits more often.") { @Override public int critStage() { return 1; } },
-    BRIGHT_POWDER(Kind.OTHER, "Moves used against it are 10% less accurate.") { @Override public int foeAccuracyPercent(Weather weather) { return 90; } },
+    BRIGHT_POWDER(Kind.OTHER, "Moves used against it are 10% less accurate.") { @Override public int foeAccuracyPercent(BattlePokemon self, Move move, Weather weather) { return 90; } },
     LIGHT_BALL(Kind.OTHER, "Doubles Pikachu's Attack and Sp. Atk.") {
-        @Override public int attackPercent(BattlePokemon self, MoveCategory c) {
+        @Override public int attackPercent(BattlePokemon self, MoveCategory c, Weather w) {
             return self.name().equals("pikachu") ? 200 : 100;
         }
     },
     THICK_CLUB(Kind.OTHER, "Doubles Cubone's and Marowak's Attack.") {
-        @Override public int attackPercent(BattlePokemon self, MoveCategory c) {
+        @Override public int attackPercent(BattlePokemon self, MoveCategory c, Weather w) {
             return c == MoveCategory.PHYSICAL && Set.of("cubone", "marowak").contains(self.name()) ? 200 : 100;
         }
     },
@@ -108,7 +108,7 @@ public enum Item implements BattleHooks {
     /** ORAN_BERRY -> "Oran Berry". */
     @Override public String label() { return words(name()); }
 
-    @Override public int powerPercent(BattlePokemon self, Move move) { return boosts != null && move.type() == boosts ? 120 : 100; }
+    @Override public int powerPercent(BattlePokemon self, BattlePokemon foe, Move move, Weather weather) { return boosts != null && move.type() == boosts ? 120 : 100; }
 
     private static String words(String constant) {
         return Arrays.stream(constant.split("_")).map(w -> w.charAt(0) + w.substring(1).toLowerCase()).collect(Collectors.joining(" "));
@@ -133,7 +133,7 @@ public enum Item implements BattleHooks {
     }
 
     private static void pinch(HookContext ctx, Stat stat) {
-        if (ctx.self().currentHp() * 4 > ctx.self().maxHp() || ctx.self().stage(stat) == BattlePokemon.MAX_STAGE) return;
+        if (ctx.self().currentHp() * (ctx.self().ability().eatsEarly() ? 2 : 4) > ctx.self().maxHp() || ctx.self().stage(stat) == BattlePokemon.MAX_STAGE) return;
         ctx.useUp();
         ctx.raiseSelfStat(stat);
     }

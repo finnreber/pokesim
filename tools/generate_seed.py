@@ -30,7 +30,7 @@ TOOLS_DIR = Path(__file__).resolve().parent
 ROOT = TOOLS_DIR.parent
 CACHE_DIR = TOOLS_DIR / ".cache"
 MIGRATIONS = ROOT / "src/main/resources/db/migration"
-DEFAULT_OUT = MIGRATIONS / "V17__seed_gen5_rules.sql"
+DEFAULT_OUT = MIGRATIONS / "V20__seed_older_moves.sql"
 DEFAULT_REPORT = TOOLS_DIR / "seed_report.txt"
 
 GENERATIONS = {"generation-i": 1, "generation-ii": 2, "generation-iii": 3, "generation-iv": 4,
@@ -52,28 +52,14 @@ LEARN_GROUPS = {"ruby-sapphire", "emerald", "firered-leafgreen", "diamond-pearl"
 LEARNSET = "gen-5"         # what the database calls that union
 LAST_MOVE_GENERATION = 3   # moves of later generations come with their Pokemon
 
-# PokeAPI move "meta.category" values the engine can represent (secondary effects we cannot model are
-# stripped and listed in the report). Everything else (OHKO, field effects...) is skipped.
+# PokeAPI move "meta.category" values that need no special mechanic. Every other move has to be in SPECIAL_MOVES or WEATHER_MOVES.
 INCLUDED_CATEGORIES = {"damage", "ailment", "damage-ailment", "damage-lower", "damage-raise", "net-good-stats", "swagger",
                        "heal", "damage-heal"}
 
-# Mechanics the engine does not implement yet. Damaging moves here would behave WRONGLY if seeded
-# (e.g. a two-turn move acting instantly), so they are excluded by name. Shrink this list as the engine grows.
-UNSUPPORTED_MOVES = {
-    "focus-punch", "bide",
-    # each hit is stronger / locked-in
-    "triple-kick",
-    "thrash", "petal-dance", "outrage", "rollout", "ice-ball", "uproar", "rage",
-    # variable power or conditional
-    "return", "frustration", "present", "magnitude", "flail", "reversal",
-    "facade", "revenge", "pursuit", "fury-cutter", "beat-up", "spit-up", 
-    "eruption", "water-spout", "snore", "smelling-salts", "dream-eater", "false-swipe", "fake-out",
-    # self-KO, delayed, reflect-damage
-    "self-destruct", "explosion", "future-sight", "doom-desire", 
-    "struggle",
-    # doubles the next Electric move (its Sp. Def boost came later), needs Stockpile
-    "charge", "swallow",
-}
+# The first is not a real move, the second only teaches Smeargle its moves: here it simply knows them.
+UNSUPPORTED_MOVES = {"struggle", "sketch"}
+# Smeargle can sketch every move but these.
+UNSKETCHABLE = UNSUPPORTED_MOVES | {"chatter"}
 
 LEARN_METHODS = {"level-up", "machine", "tutor", "egg"}
 AILMENT_MAP = {"paralysis": "PARALYSIS", "sleep": "SLEEP", "freeze": "FREEZE", "burn": "BURN",
@@ -91,13 +77,45 @@ RECHARGE_MOVES = {"hyper-beam", "blast-burn", "frenzy-plant", "hydro-cannon"}
 WEATHER_MOVES = {"rain-dance": "RAIN", "sunny-day": "SUN", "sandstorm": "SANDSTORM", "hail": "HAIL"}
 SPECIAL_MOVES = {"protect": "PROTECT", "detect": "PROTECT", "endure": "ENDURE", "substitute": "SUBSTITUTE", "leech-seed": "LEECH_SEED",
                  "mean-look": "PREVENT_ESCAPE", "block": "PREVENT_ESCAPE", "spider-web": "PREVENT_ESCAPE", "rapid-spin": "FREE_USER",
-                 "counter": "COUNTER", "mirror-coat": "MIRROR_COAT", "jump-kick": "CRASH", "high-jump-kick": "CRASH",   # their power depends on the damage taken
-                 "moonlight": "WEATHER_HEAL", "synthesis": "WEATHER_HEAL", "morning-sun": "WEATHER_HEAL"}
+                 "counter": "COUNTER", "mirror-coat": "MIRROR_COAT", "jump-kick": "CRASH", "high-jump-kick": "CRASH",
+                 "moonlight": "WEATHER_HEAL", "synthesis": "WEATHER_HEAL", "morning-sun": "WEATHER_HEAL",
+                 # attacks
+                 "eruption": "HP_POWER", "water-spout": "HP_POWER", "flail": "FLAIL", "reversal": "FLAIL", "low-kick": "LOW_KICK",
+                 "facade": "FACADE", "smelling-salts": "SMELLING_SALTS", "revenge": "REVENGE", "pursuit": "PURSUIT",
+                 "fury-cutter": "FURY_CUTTER", "rollout": "ROLL", "ice-ball": "ROLL", "spit-up": "SPIT_UP", "beat-up": "BEAT_UP",
+                 "triple-kick": "TRIPLE_KICK", "magnitude": "MAGNITUDE", "present": "PRESENT", "seismic-toss": "LEVEL_DAMAGE",
+                 "night-shade": "LEVEL_DAMAGE", "sonic-boom": "TWENTY_DAMAGE", "dragon-rage": "FORTY_DAMAGE", "psywave": "PSYWAVE",
+                 "super-fang": "HALF_HP", "endeavor": "ENDEAVOR", "fissure": "ONE_HIT_KO", "guillotine": "ONE_HIT_KO",
+                 "horn-drill": "ONE_HIT_KO", "sheer-cold": "ONE_HIT_KO", "tri-attack": "TRI_ATTACK", "dream-eater": "DREAM_EATER",
+                 "snore": "SNORE", "fake-out": "FAKE_OUT", "false-swipe": "FALSE_SWIPE", "focus-punch": "FOCUS_PUNCH",
+                 "self-destruct": "SELF_KO", "explosion": "SELF_KO", "thrash": "RAMPAGE", "petal-dance": "RAMPAGE",
+                 "outrage": "RAMPAGE", "uproar": "UPROAR", "rage": "RAGE", "bide": "BIDE", "future-sight": "DELAYED",
+                 "doom-desire": "DELAYED",
+                 # everything else
+                 "metronome": "METRONOME", "assist": "ASSIST", "sleep-talk": "SLEEP_TALK", "nature-power": "NATURE_POWER",
+                 "mirror-move": "MIRROR_MOVE", "mimic": "MIMIC", "transform": "TRANSFORM", "attract": "ATTRACT", "taunt": "TAUNT",
+                 "encore": "ENCORE", "disable": "DISABLE", "torment": "TORMENT", "imprison": "IMPRISON", "spite": "SPITE",
+                 "yawn": "YAWN", "nightmare": "NIGHTMARE", "curse": "CURSE", "foresight": "IDENTIFY", "odor-sleuth": "IDENTIFY",
+                 "roar": "FORCE_OUT", "whirlwind": "FORCE_OUT", "perish-song": "PERISH_SONG", "destiny-bond": "DESTINY_BOND",
+                 "grudge": "GRUDGE", "memento": "MEMENTO", "spikes": "SPIKES", "reflect": "REFLECT", "light-screen": "LIGHT_SCREEN",
+                 "safeguard": "SAFEGUARD", "mist": "MIST", "wish": "WISH", "aromatherapy": "CURE_TEAM", "heal-bell": "CURE_TEAM",
+                 "refresh": "REFRESH", "rest": "REST", "ingrain": "INGRAIN", "baton-pass": "BATON_PASS", "belly-drum": "BELLY_DRUM",
+                 "focus-energy": "FOCUS_ENERGY", "charge": "CHARGE_UP", "stockpile": "STOCKPILE", "swallow": "SWALLOW",
+                 "lock-on": "LOCK_ON", "mind-reader": "LOCK_ON", "magic-coat": "MAGIC_COAT", "snatch": "SNATCH",
+                 "mud-sport": "MUD_SPORT", "water-sport": "WATER_SPORT", "recycle": "RECYCLE", "conversion": "CONVERSION",
+                 "conversion-2": "CONVERSION_2", "camouflage": "CAMOUFLAGE", "haze": "HAZE", "psych-up": "PSYCH_UP",
+                 "pain-split": "PAIN_SPLIT", "role-play": "ROLE_PLAY", "skill-swap": "SKILL_SWAP", "trick": "TRICK",
+                 "follow-me": "NEEDS_PARTNER", "helping-hand": "NEEDS_PARTNER", "splash": "NOTHING", "teleport": "NOTHING"}
+# The engine works these out itself, so what PokeAPI says about their stats, healing or hits must not happen twice.
+WHOLLY_SPECIAL = {"memento", "stockpile", "swallow", "triple-kick", "beat-up"}
+NO_POWER_OF_THEIR_OWN = {"counter", "mirror-coat", "bide"}   # it depends on the damage taken
 # Hidden Power depends on individual values. All of ours are 31, which makes it Dark with 70 power.
-GEN5_VALUES = {"hidden-power": {"type": "dark", "power": 70}, "luster-purge": {"power": 70}}   # PokeAPI lacks the latter's history
+GEN5_VALUES = {"hidden-power": {"type": "dark", "power": 70}, "luster-purge": {"power": 70},
+               "return": {"power": 102}, "frustration": {"power": 102}}   # as strong as friendship can make them
+                 # PokeAPI lacks the latter's history
 # Deoxys is the Attack Forme, which PokeAPI keeps under its own number.
 FORMS = {386: (10001, "deoxys")}
-LAST_ABILITY = 76   # what the engine knows; ability ids are in order of introduction
+LAST_ABILITY = 164   # what the engine knows; ability ids are in order of introduction
 # PokeAPI does not say which moves touch the target. These are the damaging ones that do.
 CONTACT_MOVES = {
     "pound", "mega-punch", "scratch", "vice-grip", "cut", "bind", "slam", "stomp", "mega-kick", "headbutt", "horn-attack", "tackle",
@@ -109,6 +127,9 @@ CONTACT_MOVES = {
     "shadow-punch", "steel-wing", "iron-tail", "metal-claw", "meteor-mash", "megahorn", "leech-life", "dragon-claw",
     "skull-bash", "fly", "bounce", "dig", "dive", "double-slap", "comet-punch", "fury-attack", "fury-swipes", "double-kick",
     "needle-arm", "crush-claw", "leaf-blade", "blaze-kick", "poison-tail", "arm-thrust",
+    "flail", "reversal", "low-kick", "facade", "smelling-salts", "revenge", "pursuit", "fury-cutter", "rollout", "ice-ball", "triple-kick",
+    "seismic-toss", "super-fang", "endeavor", "guillotine", "horn-drill", "fake-out", "false-swipe", "focus-punch", "thrash", "petal-dance",
+    "outrage", "rage", "bide", "return", "frustration",
 }
 STAT_NAMES = {"hp": "hp", "attack": "attack", "defense": "defense", "special-attack": "sp_attack",
               "special-defense": "sp_defense", "speed": "speed"}
@@ -160,9 +181,9 @@ def resolve_abilities(pokemon, target_gen):
                   key=lambda e: gen_number(e["generation"]["name"]), reverse=True)
     for entry in past:
         slots.update({a["slot"]: a["ability"] for a in entry["abilities"]})
-    # Slot 3 is the hidden ability, which only exists since Gen 5.
-    found = [slots[s] for s in (1, 2) if slots.get(s) and int(slots[s]["url"].rstrip("/").split("/")[-1]) <= LAST_ABILITY]
-    return [a["name"].upper().replace("-", "_") for a in found]
+    # Slot 3 is the hidden ability. Some have the same one twice.
+    found = [slots[s] for s in (1, 2, 3) if slots.get(s) and int(slots[s]["url"].rstrip("/").split("/")[-1]) <= LAST_ABILITY]
+    return list(dict.fromkeys(a["name"].upper().replace("-", "_") for a in found))
 
 
 def resolve_base_stats(pokemon, target_gen):
@@ -221,6 +242,8 @@ def build_effects(move):
     name, meta = move["name"], move.get("meta") or {}
     category = (meta.get("category") or {}).get("name")
     status = move["damage_class"]["name"] == "status"
+    if name in WHOLLY_SPECIAL:
+        return {"special": SPECIAL_MOVES[name]} | ({"contact": True} if name in CONTACT_MOVES else {})
     changes = GEN5_STAT_CHANGES.get(name)
     if changes is None:
         changes = [(STAGE_NAMES[c["stat"]["name"]], c["change"]) for c in move.get("stat_changes") or []]
@@ -284,18 +307,18 @@ def build_move_row(move, version_group, target_gen):
     ailment, raw_ailment = map_ailment(name, meta)
     effects = build_effects(move)
     stripped = []
-    if move["damage_class"]["name"] == "status" or name in ("counter", "mirror-coat"):
+    if move["damage_class"]["name"] == "status" or name in NO_POWER_OF_THEIR_OWN:
         if ailment == "NONE" and not effects:
             return None, f"status move with unsupported effect ({raw_ailment})", []
         power, chance = 0, 100
     else:
-        if not values["power"]:
+        if not values["power"] and name not in SPECIAL_MOVES:
             return None, "no fixed base power", []
-        power = values["power"]
+        power = values["power"] or 1   # 1 means that it varies, or that the damage is fixed: the engine knows
         chance = meta.get("ailment_chance") or 0
         if ailment == "NONE":
             chance = 0
-            if raw_ailment not in ("none", "confusion", "trap"):
+            if raw_ailment not in ("none", "confusion", "trap") and name not in SPECIAL_MOVES:
                 stripped.append(f"ailment '{raw_ailment}'")
         elif chance == 0:
             chance = 100
@@ -317,7 +340,7 @@ def build_species_row(pokemon, target_gen):
             "secondary_type": types[1] if len(types) > 1 else None,
             "base_hp": stats["hp"], "base_attack": stats["attack"], "base_defense": stats["defense"],
             "base_sp_attack": stats["sp_attack"], "base_sp_defense": stats["sp_defense"],
-            "base_speed": stats["speed"], "abilities": resolve_abilities(pokemon, target_gen)}
+            "base_speed": stats["speed"], "abilities": resolve_abilities(pokemon, target_gen), "gender_rate": pokemon["gender_rate"], "weight": pokemon["weight"]}
 
 
 def sql_value(v):
@@ -337,7 +360,7 @@ def insert_statement(table, columns, rows):
 
 
 SPECIES_COLS = ["id", "dex_number", "name", "generation", "primary_type", "secondary_type", "base_hp",
-                "base_attack", "base_defense", "base_sp_attack", "base_sp_defense", "base_speed", "abilities"]
+                "base_attack", "base_defense", "base_sp_attack", "base_sp_defense", "base_speed", "gender_rate", "weight", "abilities"]
 MOVE_COLS = ["id", "name", "generation", "type", "power", "accuracy", "pp", "priority", "ailment",
              "ailment_chance", "recoil_divisor", "category", "effects"]
 
@@ -420,6 +443,7 @@ def build_dataset(fetch_fn, dex_max, version_group, target_gen):
         pokemon_by_id[dex] = fetch_fn(f"pokemon/{form}")
         if name:
             pokemon_by_id[dex] |= {"id": dex, "name": name}
+        pokemon_by_id[dex] |= {"gender_rate": fetch_fn(f"pokemon-species/{dex}")["gender_rate"]}
         if dex % 25 == 0:
             print(f"  fetched {dex}/{dex_max} species", file=sys.stderr)
 
@@ -441,7 +465,8 @@ def build_dataset(fetch_fn, dex_max, version_group, target_gen):
 
     species_rows, learn_rows, no_moves, past_type_notes = [], [], [], []
     for dex, pokemon in pokemon_by_id.items():
-        kept = sorted(move_rows[m]["id"] for m in learnsets[dex] if m in move_rows)
+        known = move_rows.keys() - UNSKETCHABLE if "sketch" in learnsets[dex] else learnsets[dex]
+        kept = sorted(move_rows[m]["id"] for m in known if m in move_rows)
         if not kept:
             no_moves.append(pokemon["name"])
             continue

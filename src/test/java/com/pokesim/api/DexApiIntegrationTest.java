@@ -147,6 +147,17 @@ class DexApiIntegrationTest extends IntegrationTestBase {
                 .andExpect(jsonPath("$[?(@.name == 'surf')]").isEmpty());   // Pikachu cannot learn Surf in FireRed
     }
 
+    @Test @DisplayName("Smeargle can pick any move, Ditto only Transform, and hidden abilities can be chosen")
+    void copycats() throws Exception {
+        mvc.perform(get("/api/v1/species/235/moves"))
+                .andExpect(jsonPath("$.length()").value(351))
+                .andExpect(jsonPath("$[?(@.name == 'spore')]").isNotEmpty());
+        mvc.perform(get("/api/v1/species/132/moves"))
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].name").value("transform"));
+        mvc.perform(get("/api/v1/species/132")).andExpect(jsonPath("$.abilities[1].name").value("IMPOSTER"));
+    }
+
     @Test @DisplayName("health endpoint is up")
     void health() throws Exception {
         mvc.perform(get("/actuator/health"))
@@ -163,15 +174,14 @@ class DexApiIntegrationTest extends IntegrationTestBase {
         mvc.perform(get("/api/v1/moves?name=pound")).andExpect(jsonPath("$.items[0].description").value(""));
     }
 
-    @Test @DisplayName("species list their Gen 3 abilities, and every one is known to the engine")
+    @Test @DisplayName("species list their Gen 5 abilities, and every one is known to the engine")
     void speciesAbilities() throws Exception {
         mvc.perform(get("/api/v1/species/94"))   // Gengar has Cursed Body today, Levitate then
                 .andExpect(jsonPath("$.abilities.length()").value(1))
                 .andExpect(jsonPath("$.abilities[0].name").value("LEVITATE"))
                 .andExpect(jsonPath("$.abilities[0].description").isNotEmpty());
-        mvc.perform(get("/api/v1/species/109")).andExpect(jsonPath("$.abilities.length()").value(1));   // no hidden ability
+        mvc.perform(get("/api/v1/species/25")).andExpect(jsonPath("$.abilities[1].name").value("LIGHTNING_ROD"));   // the hidden one
         for (int dex = 1; dex <= 386; dex++) {
-            if (dex == 132 || dex == 235) continue;   // Ditto and Smeargle are not in this game
             mvc.perform(get("/api/v1/species/" + dex)).andExpect(status().isOk()).andExpect(jsonPath("$.abilities[0].name").isNotEmpty());
         }
     }

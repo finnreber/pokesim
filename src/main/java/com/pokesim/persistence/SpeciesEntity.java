@@ -43,6 +43,13 @@ public class SpeciesEntity {
     @Column(name = "base_speed", nullable = false)
     private short baseSpeed;
 
+    /** How many of 8 are female, -1 for species without gender. */
+    @Column(name = "gender_rate", nullable = false)
+    private short genderRate;
+    /** In tenths of a kilogram. */
+    @Column(nullable = false)
+    private short weight;
+
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(nullable = false)
     private List<Ability> abilities;
@@ -63,4 +70,6 @@ public class SpeciesEntity {
     public int getBaseSpAttack() { return baseSpAttack; }
     public int getBaseSpDefense() { return baseSpDefense; }
     public int getBaseSpeed() { return baseSpeed; }
+    public int getGenderRate() { return genderRate; }
+    public int getWeight() { return weight; }
 }

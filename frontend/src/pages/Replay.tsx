@@ -14,7 +14,7 @@ export function ReplayPage({ id }: { id: string }) {
 
   const start = (r: Replay) => {
     stage.setLog([])
-    return stage.play({ P1: { active: 0, team: r.p1.team }, P2: { active: 0, team: r.p2.team }, weather: 'NONE' }, r.events,
+    return stage.play({ P1: { active: 0, team: r.p1.team, effects: [] }, P2: { active: 0, team: r.p2.team, effects: [] }, weather: 'NONE' }, r.events,
       { P1: shownName(r.p1.username), P2: shownName(r.p2.username) })
   }
   useEffect(() => {

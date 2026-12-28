@@ -28,7 +28,9 @@ import com.pokesim.engine.Move;
 import com.pokesim.engine.RandomSource;
 import com.pokesim.engine.Ruleset;
 import com.pokesim.engine.Side;
+import com.pokesim.engine.SideMark;
 import com.pokesim.engine.SideSnapshot;
+import com.pokesim.live.BattleChanged;
 import com.pokesim.persistence.BattleEntity;
 import com.pokesim.persistence.BattleEventEntity;
 import com.pokesim.persistence.BattleEventRepository;
@@ -43,7 +45,6 @@ import com.pokesim.persistence.TeamMemberEntity;
 import com.pokesim.persistence.TeamRepository;
 import com.pokesim.persistence.UserEntity;
 import com.pokesim.persistence.UserRepository;
-import com.pokesim.live.BattleChanged;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -118,7 +119,7 @@ public class BattleService {
         Battle battle = new Battle(buildSide(Side.P1, team),
                 randomTeams.side(Side.P2, team.getMembers().size(), new Random(SEEDS.nextLong())));
         long seed = SEEDS.nextLong();
-        List<BattleEvent> opening = new BattleEngine(rules, rngForTurn(seed, 0)).begin(battle);
+        List<BattleEvent> opening = engine(seed, 0).begin(battle);
         BattleState state = new BattleState(BattleSnapshots.capture(battle), null, null);
         BattleEntity entity = new BattleEntity(userId, seed, state);
         entity.start(AiOpponent.USER_ID, state);
@@ -143,7 +144,7 @@ public class BattleService {
         TeamEntity team = ownedTeam(userId, teamId);
 
         Battle battle = new Battle(BattleSnapshots.restoreSide(Side.P1, b.getState().battle().p1()), buildSide(Side.P2, team));
-        List<BattleEvent> opening = new BattleEngine(rules, rngForTurn(b.getSeed(), 0)).begin(battle);
+        List<BattleEvent> opening = engine(b.getSeed(), 0).begin(battle);
         b.start(userId, new BattleState(BattleSnapshots.capture(battle), null, null));
         // Flush now: if two people try to join at once, the loser fails here with an optimistic-lock conflict (409).
         battles.saveAndFlush(b);
@@ -219,7 +220,7 @@ public class BattleService {
         if (!isVsAi(b) || b.getPhase() != BattlePhase.AWAITING_ACTIONS) return null;
         Battle battle = BattleSnapshots.restore(b.getState().battle());
         // Reject an illegal action before spending an LLM request on it.
-        new BattleEngine(rules, rngForTurn(b.getSeed(), battle.turn() + 1))
+        engine(b.getSeed(), battle.turn() + 1)
                 .validate(battle, sideOf(b, userId), Action.of(request.type(), request.index()));
         return new AiTurn(b.getVersion(), ai.choose(battle, Side.P2));
     }
@@ -241,15 +242,17 @@ public class BattleService {
         BattleState state = b.getState();
         Battle battle = BattleSnapshots.restore(state.battle());
         Action action = Action.of(request.type(), request.index());
-        BattleEngine engine = new BattleEngine(rules, rngForTurn(b.getSeed(), battle.turn() + 1));
+        // The rest of an interrupted turn must not use the same random numbers as the next one.
+        BattleEngine engine = engine(battle.midTurn() == null ? b.getSeed() : ~b.getSeed(), battle.turn() + 1);
 
         List<BattleEvent> produced = new ArrayList<>();
         BattleState next;
         if (battle.status() == BattleStatus.AWAITING_REPLACEMENT) {
             if (!(action instanceof Action.Switch sw)) {
-                throw new IllegalActionException("A Pokemon fainted: choose one to send out with type SWITCH");
+                throw new IllegalActionException("Choose a Pokemon to send out with type SWITCH");
             }
             produced.addAll(engine.replaceFainted(battle, side, sw.teamIndex()));
+            if (isVsAi(b)) replaceForAi(engine, battle, produced);
             next = new BattleState(BattleSnapshots.capture(battle), null, null);
         } else {
             if (state.pending(side) != null) throw new ConflictException("You already chose an action this turn");
@@ -264,9 +267,7 @@ public class BattleService {
                 next = withMine;                                   // waiting for the opponent
             } else {
                 produced.addAll(engine.resolveTurn(battle, withMine.pending(Side.P1).toAction(), withMine.pending(Side.P2).toAction()));
-                if (aiTurn != null && battle.pendingReplacements().contains(Side.P2)) {
-                    produced.addAll(engine.replaceFainted(battle, Side.P2, ai.chooseReplacement(battle, Side.P2)));
-                }
+                if (aiTurn != null) replaceForAi(engine, battle, produced);
                 next = new BattleState(BattleSnapshots.capture(battle), null, null);
             }
         }
@@ -293,7 +294,7 @@ public class BattleService {
 
         Side side = sideOf(b, userId);
         Battle battle = BattleSnapshots.restore(b.getState().battle());
-        List<BattleEvent> produced = new BattleEngine(rules, rngForTurn(b.getSeed(), battle.turn() + 1)).forfeit(battle, side);
+        List<BattleEvent> produced = engine(b.getSeed(), battle.turn() + 1).forfeit(battle, side);
         UUID winnerId = playerId(b, battle.winner());
         rate(b, winnerId);
         b.apply(new BattleState(BattleSnapshots.capture(battle), null, null), BattlePhase.FINISHED, winnerId);
@@ -325,13 +326,24 @@ public class BattleService {
     }
 
     private static SideView startView(String username, SideSnapshot side) {
-        return new SideView(username, 0, side.team().stream().map(PokemonView::atStart).toList());
+        return new SideView(username, 0, List.of(), side.team().stream().map(PokemonView::atStart).toList());
     }
 
     // ------------------------------------------------------------------ helpers
 
     private void rate(BattleEntity b, UUID winnerId) {
         if (!isVsAi(b)) b.rate(ratings.settle(b.getPlayer1Id(), b.getPlayer2Id(), winnerId));
+    }
+
+    /** Again if the Pokemon it sends out faints right away, or is knocked out in the rest of an interrupted turn. */
+    private void replaceForAi(BattleEngine engine, Battle battle, List<BattleEvent> produced) {
+        while (battle.pendingReplacements().contains(Side.P2)) {
+            produced.addAll(engine.replaceFainted(battle, Side.P2, ai.chooseReplacement(battle, Side.P2)));
+        }
+    }
+
+    private BattleEngine engine(long seed, int turn) {
+        return new BattleEngine(rules, rngForTurn(seed, turn), moves::allForEngine);
     }
 
     /**
@@ -379,7 +391,7 @@ public class BattleService {
         for (TeamMemberEntity member : team.getMembers()) {
             List<Move> memberMoves = member.getMoveIds().stream().map(mid -> byId.get(mid).toEngine()).toList();
             party.add(BattlePokemon.create(EngineMapper.species(member.getSpecies()), Ruleset.LEVEL, memberMoves,
-                    member.getAbility(), member.getItem(), rules));
+                    member.getAbility(), member.getItem(), EngineMapper.gender(member.getSpecies(), SEEDS), rules));
         }
         return new BattleSide(id, party);
     }
@@ -420,7 +432,7 @@ public class BattleService {
         }
         Integer change = b.getRatingChange();
         return new BattleView(b.getId(), b.getPhase().name(), snapshot.turn(), me.name(), awaitingAction(b, me), winner,
-                live != null && BattleEngine.isTrapped(live, me), active == null ? List.of() : active.usableMoves(),
+                live != null && BattleEngine.isTrapped(live, me), live == null ? List.of() : BattleEngine.usableMoves(live, me),
                 active == null ? null : active.moveLock(), snapshot.weather(), snapshot.weatherTurns(),
                 sideView(names.get(viewerId), mine, true),
                 theirs == null ? null : sideView(names.get(opponentId), theirs, false),
@@ -430,6 +442,6 @@ public class BattleService {
 
     private SideView sideView(String username, SideSnapshot side, boolean revealMoves) {
         List<PokemonView> team = side.team().stream().map(p -> PokemonView.of(p, revealMoves)).toList();
-        return new SideView(username, side.activeIndex(), team);
+        return new SideView(username, side.activeIndex(), side.marks().keySet().stream().filter(SideMark::visible).sorted().toList(), team);
     }
 }

@@ -43,9 +43,7 @@ public enum Weather {
     /** Weather Ball takes the type of the weather and doubles in power. */
     public Move adapt(Move move) {
         if (this == NONE || !move.name().equals("weather-ball")) return move;
-        PokemonType type = type();
-        return new Move(move.name(), type, move.power() * 2, move.accuracy(), move.pp(), move.priority(), move.ailment(), move.ailmentChance(),
-                move.recoilDivisor(), move.effects(), move.category());
+        return move.withType(type()).withPower(move.power() * 2);
     }
 
     /** What it turns Castform and Weather Ball into. */
@@ -66,9 +64,10 @@ public enum Weather {
 
     /** Whether it damages this Pokemon at the end of a turn. */
     public boolean hurts(BattlePokemon p) {
+        if (p.ability().weatherproof(this)) return false;
         if (p.charge() == Charge.UNDERGROUND || p.charge() == Charge.UNDERWATER) return false;
         return switch (this) {
-            case SANDSTORM -> p.ability() != Ability.SAND_VEIL && p.types().stream()
+            case SANDSTORM -> p.types().stream()
                     .noneMatch(t -> t == PokemonType.ROCK || t == PokemonType.GROUND || t == PokemonType.STEEL);
             case HAIL -> !p.types().contains(PokemonType.ICE);
             default -> false;

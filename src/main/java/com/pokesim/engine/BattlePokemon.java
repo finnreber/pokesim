@@ -1,5 +1,6 @@
 package com.pokesim.engine;
 
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -8,11 +9,17 @@ import java.util.stream.IntStream;
 /** One Pokemon in a battle: species + level + computed stats + mutable battle state. */
 public final class BattlePokemon {
     public static final int MAX_STAGE = 6;
+    private static final List<Mark> PASSED_ON = List.of(Mark.FOCUSED, Mark.INGRAINED, Mark.CURSED, Mark.PERISHING, Mark.LOCKED_ON);
 
-    private final Species species;
+    private final Species ownSpecies;
+    private final StatBlock ownStats;
+    private final List<MoveSlot> ownMoves;
+    /** These differ from its own only after Transform or Mimic, until it leaves battle. */
+    private Species species;
+    private StatBlock stats;
+    private List<MoveSlot> moves;
     private final int level;
-    private final StatBlock stats;
-    private final List<MoveSlot> moves;
+    private final Gender gender;
     private int currentHp;
     private StatusCondition status = StatusCondition.NONE;
     private int sleepTurns;
@@ -25,7 +32,7 @@ public final class BattlePokemon {
     /** Lasts until the end of the turn, so it is never saved. */
     private boolean flinched;
     private final Ability ownAbility;
-    /** Differs from its own only after Trace, until it leaves battle. */
+    /** Differs from its own only after Trace, Transform and the like, until it leaves battle. */
     private Ability ability;
     /** Whether its entry effect was handled since it came in. */
     private boolean entered;
@@ -33,6 +40,13 @@ public final class BattlePokemon {
     private boolean fired;
     /** NONE once used up, taken or knocked off. */
     private Item item;
+    /** The last item it used up, for Recycle, Harvest and Pickup. */
+    private Item usedItem = Item.NONE;
+    /** The opponent ignores its ability during the current move. Never saved. */
+    private boolean abilityIgnored;
+    /** It already acted this turn, or it is on its way out. Never saved. */
+    private boolean acted;
+    private boolean leaving;
     /** Index of a two-turn move in progress, or of the move it must recover from. Null when free to choose. */
     private Integer committedMove;
     private boolean recharging;
@@ -50,21 +64,30 @@ public final class BattlePokemon {
     }
 
     public BattlePokemon(Species species, int level, StatBlock stats, List<Move> moves, Ability ability, Item item) {
+        this(species, level, stats, moves, ability, item, Gender.NONE);
+    }
+
+    public BattlePokemon(Species species, int level, StatBlock stats, List<Move> moves, Ability ability, Item item, Gender gender) {
         if (level < 1 || level > 100) throw new IllegalArgumentException("level must be 1-100");
         if (moves.isEmpty() || moves.size() > 4) throw new IllegalArgumentException("1-4 moves required");
-        this.species = species;
+        this.species = this.ownSpecies = species;
         this.level = level;
-        this.stats = stats;
+        this.gender = gender;
+        this.stats = this.ownStats = stats;
         this.ownAbility = ability;
         this.ability = ability;
         this.item = item;
-        this.moves = moves.stream().map(MoveSlot::new).toList();
+        this.moves = this.ownMoves = moves.stream().map(MoveSlot::new).toList();
         this.currentHp = stats.hp();
     }
 
     /** Normal way to build one: stats are derived from the species by the active ruleset. */
     public static BattlePokemon create(Species species, int level, List<Move> moves, Ability ability, Item item, Ruleset rules) {
-        return new BattlePokemon(species, level, rules.computeStats(species.baseStats(), level), moves, ability, item);
+        return create(species, level, moves, ability, item, Gender.NONE, rules);
+    }
+
+    public static BattlePokemon create(Species species, int level, List<Move> moves, Ability ability, Item item, Gender gender, Ruleset rules) {
+        return new BattlePokemon(species, level, rules.computeStats(species.baseStats(), level), moves, ability, item, gender);
     }
 
     public Species species() { return species; }
@@ -85,11 +108,29 @@ public final class BattlePokemon {
     public boolean isConfused() { return confusionTurns > 0; }
     public int confusionTurns() { return confusionTurns; }
     public boolean hasFlinched() { return flinched; }
-    public Ability ability() { return ability; }
+    /** NONE while an opponent with Mold Breaker attacks it, if that ability can be ignored. */
+    public Ability ability() { return abilityIgnored && ability.canBeIgnored() ? Ability.NONE : ability; }
+    /** Even while it is ignored. */
+    Ability trueAbility() { return ability; }
+    void setAbilityIgnored(boolean ignored) { this.abilityIgnored = ignored; }
     Ability ownAbility() { return ownAbility; }
     public Item item() { return item; }
+    Item usedItem() { return usedItem; }
+    void setUsedItem(Item item) { this.usedItem = item; }
+    public Gender gender() { return gender; }
+    boolean hasActed() { return acted; }
+    void setActed(boolean acted) { this.acted = acted; }
+    boolean isLeaving() { return leaving; }
+    void setLeaving(boolean leaving) { this.leaving = leaving; }
+    /** 0 when it does not have the mark. */
+    public int mark(Mark mark) { return conditions.marks().getOrDefault(mark, 0); }
+    public boolean has(Mark mark) { return conditions.marks().containsKey(mark); }
+    void setMark(Mark mark, int value) { conditions = conditions.with(mark, value); }
+    boolean immuneTo(Move move) { return ability().immuneTo(move) && !(move.type() == PokemonType.GROUND && has(Mark.INGRAINED)); }
+    /** Spikes and Arena Trap do not reach the others. */
+    boolean isGrounded() { return has(Mark.INGRAINED) || (!types().contains(PokemonType.FLYING) && ability != Ability.LEVITATE); }
     /** Everything it has that can take part in a battle. */
-    List<BattleHooks> hooks() { return List.of(ability, item); }
+    List<BattleHooks> hooks() { return List.of(ability(), item); }
     Integer committedMove() { return committedMove; }
     boolean isRecharging() { return recharging; }
     Integer choiceMove() { return choiceMove; }
@@ -98,6 +139,7 @@ public final class BattlePokemon {
     public boolean hasSubstitute() { return conditions.substituteHp() > 0; }
     Special guard() { return guard; }
     void setGuard(Special guard) { this.guard = guard; }
+    boolean wasHit() { return hitCategory != null; }
     int hitTaken(MoveCategory category) { return hitCategory == category ? hitTaken : 0; }
     void rememberHit(int damage, MoveCategory category) {
         this.hitTaken = damage;
@@ -109,13 +151,82 @@ public final class BattlePokemon {
     /** Null when it may pick any move with PP left. */
     public MoveLock moveLock() {
         if (committedMove != null) return recharging ? MoveLock.RECHARGING : MoveLock.CHARGING;
-        return choiceMove != null ? MoveLock.CHOICE : null;
+        return choiceMove != null ? MoveLock.CHOICE : has(Mark.ENCORED) ? MoveLock.ENCORE : null;
     }
 
-    /** Indexes of the moves it may pick this turn. Empty means it can only Struggle. */
+    /** Indexes of the moves that nothing about itself keeps it from picking. See {@link BattleEngine#usableMoves}. */
     public List<Integer> usableMoves() {
         if (committedMove != null) return List.of(committedMove);
-        return IntStream.range(0, moves.size()).filter(i -> moves.get(i).pp() > 0 && (choiceMove == null || choiceMove == i)).boxed().toList();
+        return IntStream.range(0, moves.size()).filter(i -> moves.get(i).pp() > 0 && (choiceMove == null || choiceMove == i)
+                && (!has(Mark.ENCORED) || mark(Mark.ENCORE_MOVE) == i + 1) && !isKeptFrom(i)).boxed().toList();
+    }
+
+    /** By Disable, Torment or Taunt. */
+    boolean isKeptFrom(int move) {
+        return (has(Mark.DISABLED) && mark(Mark.DISABLED_MOVE) == move + 1) || (has(Mark.TORMENTED) && mark(Mark.LAST_MOVE) == move + 1)
+                || (has(Mark.TAUNTED) && moves.get(move).move().isStatus());
+    }
+
+    /** The last move it chose since it came in, or null. */
+    MoveSlot lastMove() { return has(Mark.LAST_MOVE) ? moves.get(mark(Mark.LAST_MOVE) - 1) : null; }
+
+    /** Transform. It keeps its name, HP and item. */
+    void copyForm(BattlePokemon target) {
+        Species seen = target.species;
+        takeForm(new Species(seen.dexNumber(), species.name(), seen.types(), seen.baseStats(), seen.weight()),
+                new StatBlock(maxHp(), target.stats.attack(), target.stats.defense(), target.stats.spAttack(), target.stats.spDefense(), target.stats.speed()),
+                target.moves.stream().map(m -> new MoveSlot(m.move().withPp(Math.min(5, m.move().pp())))).toList());
+        conditions = conditions.withType(target.conditions.changedType()).with(Mark.TRANSFORMED, 1)
+                .with(Mark.LAST_MOVE, 0).with(Mark.ENCORED, 0).with(Mark.DISABLED, 0);
+        choiceMove = null;
+        ability = target.ability;
+        copyStages(target);
+    }
+
+    void clearStages() { stages.clear(); }
+
+    /** Baton Pass, before the other one leaves battle. */
+    void inherit(BattlePokemon from) {
+        copyStages(from);
+        confusionTurns = from.confusionTurns;
+        Conditions c = from.conditions;
+        conditions = new Conditions(c.substituteHp(), c.seeded(), 0, null, c.cannotEscape(), 0, null, false, Map.of());
+        for (Mark m : PASSED_ON) setMark(m, from.mark(m));
+    }
+
+    void copyStages(BattlePokemon other) {
+        stages.clear();
+        stages.putAll(other.stages);
+    }
+
+    void takeForm(Species species, StatBlock stats, List<MoveSlot> moves) {
+        this.species = species;
+        this.stats = stats;
+        this.moves = moves;
+    }
+
+    /** Mimic: the new move takes this position. */
+    void learn(int position, Move move) {
+        List<MoveSlot> changed = new ArrayList<>(moves);
+        changed.set(position, new MoveSlot(move));
+        moves = List.copyOf(changed);
+    }
+
+    /** Null while it is in its own form. */
+    OwnForm ownForm() {
+        if (moves == ownMoves) return null;
+        return new OwnForm(ownSpecies.dexNumber(), ownSpecies.types(), ownSpecies.baseStats(), ownSpecies.weight(), ownStats,
+                ownMoves.stream().map(MoveState::of).toList());
+    }
+
+    /** PP spent on its own moves stay spent. */
+    private void returnToOwnForm() {
+        if (!has(Mark.TRANSFORMED) && moves != ownMoves) {
+            for (int i = 0; i < moves.size(); i++) {
+                if (moves.get(i).move().equals(ownMoves.get(i).move())) ownMoves.get(i).setPp(moves.get(i).pp());
+            }
+        }
+        takeForm(ownSpecies, ownStats, ownMoves);
     }
 
     /** How it is spending the first turn of a two-turn move, or null. */
@@ -151,7 +262,10 @@ public final class BattlePokemon {
 
     /** Stat changes, confusion, a copied ability and the toxic counter only last while a Pokemon stays in battle. */
     public void leaveBattle() {
-        ability.onLeave(this);
+        if (!isFainted()) ability.onLeave(this);
+        returnToOwnForm();
+        acted = false;
+        leaving = false;
         if (status == StatusCondition.SLEEP) sleepTurns = Math.max(sleepTurns, sleepLength);
         ability = ownAbility;
         entered = false;
@@ -185,7 +299,10 @@ public final class BattlePokemon {
     public void setStatus(StatusCondition status) {
         this.status = status;
         if (status != StatusCondition.BADLY_POISONED) toxicCounter = 0;
-        if (status != StatusCondition.SLEEP) sleepTurns = 0;
+        if (status != StatusCondition.SLEEP) {
+            sleepTurns = 0;
+            setMark(Mark.NIGHTMARE, 0);
+        }
     }
 
     public void setConfusionTurns(int turns) { this.confusionTurns = turns; }
@@ -203,6 +320,7 @@ public final class BattlePokemon {
 
     /** Losing Choice Band also frees the choice of moves. */
     void setItem(Item item) {
+        if (item == Item.NONE && this.item != Item.NONE) setMark(Mark.UNBURDENED, 1);
         this.item = item;
         if (!item.locksMove()) choiceMove = null;
     }

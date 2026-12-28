@@ -3,10 +3,10 @@ import type { BattleEvent, Pokemon, Side } from './api'
 import { applyEvent, type Field, pretty, readable, statusName } from './replay'
 
 const mon = (species: string): Pokemon => ({
-  dexNumber: 1, species, types: ['NORMAL'], level: 50, currentHp: 100, maxHp: 100, status: 'NONE', fainted: false, stages: {}, confused: false,
+  dexNumber: 1, species, types: ['NORMAL'], gender: 'NONE', level: 50, currentHp: 100, maxHp: 100, status: 'NONE', fainted: false, stages: {}, confused: false,
   ability: { name: 'NONE', description: '' }, item: null, hidden: false, conditions: [], moves: null,
 })
-const field = (): Field => ({ P1: { active: 0, team: [mon('pikachu'), mon('mr-mime')] }, P2: { active: 0, team: [mon('muk')] }, weather: 'NONE' })
+const field = (): Field => ({ P1: { active: 0, team: [mon('pikachu'), mon('mr-mime')], effects: [] }, P2: { active: 0, team: [mon('muk')], effects: [] }, weather: 'NONE' })
 const ev = (type: string, side: Side | null, message = '', amount = 0): BattleEvent => ({ turn: 1, type, side, message, amount })
 
 describe('applyEvent', () => {
@@ -56,6 +56,25 @@ it('replays weather, a substitute, Leech Seed and trapping', () => {
   expect(applyEvent(trapped, ev('FREED', 'P1')).P1.team[0].conditions).toEqual([])
 })
 
+it('replays Transform, and gives the old look back when it leaves', () => {
+  const start = field()
+  start.P2.team[0] = { ...mon('muk'), dexNumber: 89, types: ['POISON'], stages: { ATTACK: 2 }, ability: { name: 'STENCH', description: '' } }
+  const copy = applyEvent(start, ev('TRANSFORMED', 'P1'))
+  expect(copy.P1.team[0]).toMatchObject({ species: 'pikachu', dexNumber: 89, types: ['POISON'], stages: { ATTACK: 2 }, ability: { name: 'STENCH' } })
+  expect(applyEvent(copy, ev('SWITCH', 'P1', '', 1)).P1.team[0]).toMatchObject({ dexNumber: 1, types: ['NORMAL'], stages: {}, ability: { name: 'NONE' } })
+})
+
+it('replays marks, effects on a side, Haze and Baton Pass', () => {
+  const marked = [ev('MARKED', 'P1', '', 1), ev('MARKED', 'P1', '', 6), ev('SIDE_MARKED', 'P1', '', 4), ev('STAT_CHANGED', 'P1', "pikachu's Attack rose!", 1)].reduce(applyEvent, field())
+  expect(marked.P1.team[0].conditions).toEqual(['TAUNTED', 'CURSED'])
+  expect(applyEvent(marked, ev('UNMARKED', 'P1', '', 1)).P1.team[0].conditions).toEqual(['CURSED'])
+  const passed = applyEvent(marked, ev('SWITCH', 'P1', "P1's pikachu passed everything on to mr-mime!", 1))
+  expect(passed.P1.team[1]).toMatchObject({ conditions: ['CURSED'], stages: { ATTACK: 1 } })
+  expect(passed.P1.effects).toEqual(['SPIKES'])   // they stay for whoever comes in
+  expect(applyEvent(passed, ev('SIDE_UNMARKED', 'P1', '', 4)).P1.effects).toEqual([])
+  expect(applyEvent(marked, ev('STAGES_RESET', null)).P1.team[0].stages).toEqual({})
+})
+
 it('replays a type change', () => {
   const e = ev('TYPE_CHANGED', 'P1', 'pikachu became WATER type!')
   expect(applyEvent(field(), e).P1.team[0].types).toEqual(['WATER'])
@@ -74,8 +93,12 @@ describe('readable', () => {
     expect(read('muk was afflicted: PARALYSIS.')).toBe('Muk was paralyzed!')
   })
   it('handles names with digits and hyphens', () => {
-    const f = { ...field(), P1: { active: 0, team: [mon('porygon2'), mon('ho-oh')] } }
+    const f = { ...field(), P1: { active: 0, team: [mon('porygon2'), mon('ho-oh')], effects: [] } }
     expect(readable(ev('X', 'P1', 'P1 withdrew porygon2 and sent out ho-oh!'), f, 'P1')).toBe('You withdrew Porygon2 and sent out Ho-Oh!')
+  })
+  it('writes sides in lower case inside a sentence', () => {
+    expect(readable(ev('SIDE_MARKED', 'P1', "Reflect protects P1's team!"), field(), 'P1')).toBe('Reflect protects your team!')
+    expect(readable(ev('SIDE_MARKED', 'P2', "Spikes were scattered around P2's team!", 4), field(), 'P1')).toBe("Spikes were scattered around the opponent's team!")
   })
   it('names abilities', () => {
     expect(read("P2's muk's Sticky Hold!")).toBe("The opponent's Muk's Sticky Hold!")
