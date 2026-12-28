@@ -4,11 +4,13 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 /** What moves with a {@link Special} do when they are not attacks. {@link BattleEngine} decides whether they get that far. */
 final class SpecialMoves {
     private static final int SCREEN_TURNS = 5;
     private static final int MAX_SPIKES = 3;
+    private static final int MAX_TOXIC_SPIKES = 2;
 
     private final BattleEngine engine;
     private final RandomSource rng;
@@ -82,18 +84,81 @@ final class SpecialMoves {
                 engine.knockOut(side, user, events);
                 yield true;
             }
-            case SPIKES -> {
-                BattleSide foes = battle.side(foeSide);
-                if (foes.mark(SideMark.SPIKES) == MAX_SPIKES) yield false;
-                foes.setMark(SideMark.SPIKES, foes.mark(SideMark.SPIKES) + 1);
-                events.add(new BattleEvent(EventType.SIDE_MARKED, foeSide, "Spikes were scattered around " + foeSide + "'s team!", SideMark.SPIKES.ordinal()));
+            case SPIKES -> scatter(battle, foeSide, SideMark.SPIKES, MAX_SPIKES, "Spikes were scattered", events);
+            case TOXIC_SPIKES -> scatter(battle, foeSide, SideMark.TOXIC_SPIKES, MAX_TOXIC_SPIKES, "Toxic spikes were scattered", events);
+            case STEALTH_ROCK -> scatter(battle, foeSide, SideMark.STEALTH_ROCK, 1, "Pointed stones float", events);
+
+            case CAPTIVATE -> target.gender().attracts(user.gender()) && !target.ability().blocksInfatuation()
+                    && engine.changeStats(battle, foeSide, target, List.of(new StatChange(Stat.SP_ATTACK, -2)), true, events);
+            case EMBARGO -> mark(foeSide, target, Mark.EMBARGOED, 5, " can no longer use items!", events);
+            case HEAL_BLOCK -> mark(foeSide, target, Mark.HEAL_BLOCKED, 5, " can no longer be healed!", events);
+            case TELEKINESIS -> !target.isPulledDown() && mark(foeSide, target, Mark.TELEKINESIS, 3, " was lifted into the air!", events);
+            case MIRACLE_EYE -> mark(foeSide, target, Mark.MIRACLE_EYE, 1, " was identified!", events);
+            case GASTRO_ACID -> replaceAbility(battle, foeSide, Ability.NONE, events);
+            case WORRY_SEED -> target.trueAbility() != Ability.TRUANT && replaceAbility(battle, foeSide, Ability.INSOMNIA, events);
+            case SIMPLE_BEAM -> target.trueAbility() != Ability.TRUANT && replaceAbility(battle, foeSide, Ability.SIMPLE, events);
+            case ENTRAINMENT -> user.trueAbility().canBeCopied() && target.trueAbility() != Ability.TRUANT && replaceAbility(battle, foeSide, user.trueAbility(), events);
+            case SOAK -> {
+                if (target.types().equals(List.of(PokemonType.WATER)) || target.trueAbility() == Ability.MULTITYPE) yield false;
+                engine.changeType(foeSide, target, PokemonType.WATER, events);
+                yield true;
+            }
+            case DEFOG -> BattleEngine.clear(battle.side(foeSide), List.of(SideMark.REFLECT, SideMark.LIGHT_SCREEN, SideMark.SAFEGUARD, SideMark.MIST, SideMark.SPIKES,
+                    SideMark.TOXIC_SPIKES, SideMark.STEALTH_ROCK), events);
+            case PSYCHO_SHIFT -> {
+                StatusCondition status = user.status();
+                if (status == StatusCondition.NONE || !engine.canBeAfflicted(battle, target, status)) yield false;
+                engine.cure(side, user, events);
+                engine.inflict(battle, foeSide, status, events);
                 yield true;
             }
 
-            case REFLECT -> screen(battle, side, SideMark.REFLECT, events);
-            case LIGHT_SCREEN -> screen(battle, side, SideMark.LIGHT_SCREEN, events);
-            case SAFEGUARD -> screen(battle, side, SideMark.SAFEGUARD, events);
-            case MIST -> screen(battle, side, SideMark.MIST, events);
+            case TRICK_ROOM -> field(battle, side, SideMark.TRICK_ROOM, " twisted the dimensions!", events);
+            case MAGIC_ROOM -> field(battle, side, SideMark.MAGIC_ROOM, " made a place where items do nothing!", events);
+            case WONDER_ROOM -> field(battle, side, SideMark.WONDER_ROOM, " made a place where Defense and Sp. Def are swapped!", events);
+            case GRAVITY -> {
+                if (battle.side(side).has(SideMark.GRAVITY)) yield false;
+                field(battle, side, SideMark.GRAVITY, " made gravity stronger!", events);
+                for (Side s : Side.values()) {
+                    BattlePokemon p = battle.side(s).active();
+                    if (p.charge() == Charge.IN_THE_AIR) p.commitTo(null, false);
+                    p.setMark(Mark.LEVITATING, 0);
+                    p.setMark(Mark.TELEKINESIS, 0);
+                }
+                yield true;
+            }
+
+            case REFLECT -> screen(battle, side, SideMark.REFLECT, SCREEN_TURNS + user.activeItem().extraScreenTurns(), events);
+            case LIGHT_SCREEN -> screen(battle, side, SideMark.LIGHT_SCREEN, SCREEN_TURNS + user.activeItem().extraScreenTurns(), events);
+            case SAFEGUARD -> screen(battle, side, SideMark.SAFEGUARD, SCREEN_TURNS, events);
+            case MIST -> screen(battle, side, SideMark.MIST, SCREEN_TURNS, events);
+            case LUCKY_CHANT -> screen(battle, side, SideMark.LUCKY_CHANT, SCREEN_TURNS, events);
+            case TAILWIND -> screen(battle, side, SideMark.TAILWIND, 4, events);
+            case AQUA_RING -> mark(side, user, Mark.AQUA_RING, 1, " surrounded itself with a veil of water!", events);
+            case MAGNET_RISE -> !user.isPulledDown() && mark(side, user, Mark.LEVITATING, 5, " floats on electromagnetism!", events);
+            case AUTOTOMIZE -> {
+                user.setMark(Mark.LIGHTER, user.mark(Mark.LIGHTER) + 1);
+                yield false;   // what counts is whether its Speed rose
+            }
+            case ROOST -> {
+                if (!user.has(Mark.HEAL_BLOCKED)) user.setMark(Mark.ROOSTING, 1);
+                yield false;   // what counts is whether it regained HP
+            }
+            case ACUPRESSURE -> {
+                List<Stat> possible = Arrays.stream(Stat.values()).filter(s -> user.stage(s) < BattlePokemon.MAX_STAGE).toList();
+                yield !possible.isEmpty() && engine.changeStats(battle, side, user, List.of(new StatChange(possible.get(rng.nextInt(possible.size())), 2)), false, events);
+            }
+            case POWER_TRICK -> {
+                StatBlock s = user.stats();
+                user.setStats(new StatBlock(s.hp(), s.defense(), s.attack(), s.spAttack(), s.spDefense(), s.speed()));
+                yield info(side, user.name() + " swapped its Attack and Defense!", events);
+            }
+            case HEALING_WISH, LUNAR_DANCE -> {
+                if (!battle.side(side).hasReplacement()) yield false;
+                battle.side(side).setMark(SideMark.HEALING_WISH, special == Special.LUNAR_DANCE ? 2 : 1);
+                engine.knockOut(side, user, events);
+                yield true;
+            }
             case WISH -> {
                 BattleSide own = battle.side(side);
                 if (own.has(SideMark.WISH)) yield false;
@@ -117,7 +182,7 @@ final class SpecialMoves {
                 default -> false;
             };
             case REST -> {
-                if (user.currentHp() == user.maxHp() || user.status() == StatusCondition.SLEEP || !engine.canSleep(battle, user)) yield false;
+                if (user.has(Mark.HEAL_BLOCKED) || user.currentHp() == user.maxHp() || user.status() == StatusCondition.SLEEP || !engine.canSleep(battle, user)) yield false;
                 user.setStatus(StatusCondition.SLEEP);
                 user.setSleepTurns(2);
                 events.add(new BattleEvent(EventType.STATUS_INFLICTED, side, user.name() + " was afflicted: SLEEP.", 0));
@@ -198,17 +263,48 @@ final class SpecialMoves {
             }
             case SKILL_SWAP -> {
                 Ability mine = user.trueAbility(), theirs = target.trueAbility();
-                if (mine == Ability.WONDER_GUARD || theirs == Ability.WONDER_GUARD || mine == Ability.NONE || theirs == Ability.NONE) yield false;
+                if (!mine.canBeSwapped() || !theirs.canBeSwapped()) yield false;
                 yield engine.changeAbility(battle, side, theirs, events) | engine.changeAbility(battle, foeSide, mine, events);
             }
             case TRICK -> {
                 Item mine = user.item(), theirs = target.item();
-                if ((mine == Item.NONE && theirs == Item.NONE) || target.ability().keepsItem()) yield false;
+                if ((mine == Item.NONE && theirs == Item.NONE) || target.keepsItem() || user.isBoundTo(mine) || target.isBoundTo(mine) || user.isBoundTo(theirs)) yield false;
                 user.setItem(theirs);
                 target.setItem(mine);
                 events.add(new BattleEvent(EventType.ITEM, side, user.name() + " switched items with " + target.name() + "!", 0));
                 yield true;
             }
+            case BESTOW -> {
+                if (user.item() == Item.NONE || target.item() != Item.NONE || user.isBoundTo(user.item()) || target.isBoundTo(user.item())) yield false;
+                engine.takeItem(foeSide, target, user.item(), events);
+                user.setItem(Item.NONE);
+                yield true;
+            }
+            case REFLECT_TYPE -> {
+                if (user.types().equals(target.types()) || user.trueAbility() == Ability.MULTITYPE) yield false;
+                user.setTypes(target.types());
+                events.add(new BattleEvent(EventType.TYPE_CHANGED, side, user.name() + " became "
+                        + user.types().stream().map(Enum::name).collect(Collectors.joining("/")) + " type!", 0));
+                yield true;
+            }
+            case HEAL_PULSE -> engine.heal(foeSide, target, target.maxHp() / 2, events);
+            case GUARD_SPLIT -> {
+                StatBlock a = user.stats(), b = target.stats();
+                int defense = (a.defense() + b.defense()) / 2, spDefense = (a.spDefense() + b.spDefense()) / 2;
+                user.setStats(new StatBlock(a.hp(), a.attack(), defense, a.spAttack(), spDefense, a.speed()));
+                target.setStats(new StatBlock(b.hp(), b.attack(), defense, b.spAttack(), spDefense, b.speed()));
+                yield info(side, user.name() + " shared its guard with " + target.name() + "!", events);
+            }
+            case POWER_SPLIT -> {
+                StatBlock a = user.stats(), b = target.stats();
+                int attack = (a.attack() + b.attack()) / 2, spAttack = (a.spAttack() + b.spAttack()) / 2;
+                user.setStats(new StatBlock(a.hp(), attack, a.defense(), spAttack, a.spDefense(), a.speed()));
+                target.setStats(new StatBlock(b.hp(), attack, b.defense(), spAttack, b.spDefense(), b.speed()));
+                yield info(side, user.name() + " shared its power with " + target.name() + "!", events);
+            }
+            case GUARD_SWAP -> swapStages(side, user, target, events, Stat.DEFENSE, Stat.SP_DEFENSE);
+            case POWER_SWAP -> swapStages(side, user, target, events, Stat.ATTACK, Stat.SP_ATTACK);
+            case HEART_SWAP -> swapStages(side, user, target, events, Stat.values());
             case TRANSFORM -> engine.transform(battle, side, events);
             case MIMIC -> {
                 MoveSlot last = target.lastMove();
@@ -234,6 +330,15 @@ final class SpecialMoves {
             case MIRROR_MOVE -> {
                 MoveSlot last = battle.side(side.opponent()).active().lastMove();
                 yield last == null || !last.move().targetsFoe() || !last.move().canBeBorrowed() ? null : last.move();
+            }
+            case COPYCAT -> {
+                MoveSlot last = battle.side(side.opponent()).active().lastMove();
+                yield last == null || !last.move().canBeBorrowed() ? null : last.move();
+            }
+            case ME_FIRST -> {
+                BattlePokemon foe = battle.side(side.opponent()).active();
+                Move next = foe.hasActed() ? null : foe.planned();
+                yield next == null || !next.isDamaging() || next.type() == PokemonType.TYPELESS || !next.canBeBorrowed() ? null : next.withPower(next.power() * 3 / 2);
             }
             default -> throw new IllegalArgumentException(special + " does not use another move");
         };
@@ -285,10 +390,49 @@ final class SpecialMoves {
         else engine.heal(side, p, hp - p.currentHp(), events);
     }
 
-    private static boolean screen(Battle battle, Side side, SideMark mark, List<BattleEvent> events) {
+    private static boolean scatter(Battle battle, Side foeSide, SideMark mark, int most, String what, List<BattleEvent> events) {
+        BattleSide foes = battle.side(foeSide);
+        if (foes.mark(mark) == most) return false;
+        foes.setMark(mark, foes.mark(mark) + 1);
+        events.add(new BattleEvent(EventType.SIDE_MARKED, foeSide, what + " around " + foeSide + "'s team!", mark.ordinal()));
+        return true;
+    }
+
+    /** Covers both sides. Using a room again ends it. */
+    private static boolean field(Battle battle, Side side, SideMark mark, String text, List<BattleEvent> events) {
+        if (battle.side(side).has(mark)) {
+            BattleEngine.endFieldEffect(battle, mark, events);
+            return true;
+        }
+        for (Side s : Side.values()) battle.side(s).setMark(mark, 5);
+        events.add(new BattleEvent(EventType.SIDE_MARKED, side, battle.side(side).active().name() + text, mark.ordinal()));
+        return true;
+    }
+
+    private boolean replaceAbility(Battle battle, Side side, Ability ability, List<BattleEvent> events) {
+        Ability now = battle.side(side).active().trueAbility();
+        return now != ability && now.canBeReplaced() && engine.changeAbility(battle, side, ability, events);
+    }
+
+    private static boolean swapStages(Side side, BattlePokemon user, BattlePokemon target, List<BattleEvent> events, Stat... stats) {
+        info(side, user.name() + " swapped stat changes with " + target.name() + "!", events);
+        for (Stat stat : stats) {
+            int mine = user.stage(stat), theirs = target.stage(stat);
+            shift(side, user, stat, theirs - mine, events);
+            shift(side.opponent(), target, stat, mine - theirs, events);
+        }
+        return true;
+    }
+
+    private static void shift(Side side, BattlePokemon p, Stat stat, int by, List<BattleEvent> events) {
+        if (p.changeStage(stat, by) == 0) return;
+        events.add(new BattleEvent(EventType.STAT_CHANGED, side, p.name() + "'s " + stat.label() + (by > 0 ? " rose!" : " fell!"), by));
+    }
+
+    private static boolean screen(Battle battle, Side side, SideMark mark, int turns, List<BattleEvent> events) {
         if (battle.side(side).has(mark)) return false;
-        battle.side(side).setMark(mark, SCREEN_TURNS);
-        events.add(new BattleEvent(EventType.SIDE_MARKED, side, mark.label() + " protects " + side + "'s team!", mark.ordinal()));
+        battle.side(side).setMark(mark, turns);
+        events.add(new BattleEvent(EventType.SIDE_MARKED, side, mark.label() + (mark == SideMark.TAILWIND ? " speeds up " : " protects ") + side + "'s team!", mark.ordinal()));
         return true;
     }
 

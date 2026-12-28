@@ -1,4 +1,4 @@
-import type { Battle, BattleEvent, Condition, Mark, Pokemon, Side, SideEffect, Weather } from './api'
+import type { Battle, BattleEvent, Condition, FieldEffect, Mark, Pokemon, Side, SideEffect, Weather } from './api'
 
 export type Field = Record<Side, { active: number; team: Pokemon[]; effects: SideEffect[] }> & { weather: Weather }
 
@@ -6,15 +6,29 @@ export type Field = Record<Side, { active: number; team: Pokemon[]; effects: Sid
 const WEATHERS: Weather[] = ['NONE', 'RAIN', 'SUN', 'SANDSTORM', 'HAIL']
 
 /** In the order of the engine's Mark and SideMark, which MARKED and SIDE_MARKED events point into. */
-const MARKS: Mark[] = ['INFATUATED', 'TAUNTED', 'ENCORED', 'DISABLED', 'TORMENTED', 'DROWSY', 'CURSED', 'NIGHTMARE', 'PERISHING', 'INGRAINED', 'FOCUSED', 'IDENTIFIED']
-const SIDE_EFFECTS: SideEffect[] = ['REFLECT', 'LIGHT_SCREEN', 'SAFEGUARD', 'MIST', 'SPIKES']
+const MARKS: Mark[] = ['INFATUATED', 'TAUNTED', 'ENCORED', 'DISABLED', 'TORMENTED', 'DROWSY', 'CURSED', 'NIGHTMARE', 'PERISHING', 'INGRAINED', 'FOCUSED', 'IDENTIFIED',
+  'EMBARGOED', 'HEAL_BLOCKED', 'AQUA_RING', 'LEVITATING', 'TELEKINESIS', 'GROUNDED', 'MIRACLE_EYE']
+const FIELD_EFFECTS: FieldEffect[] = ['TRICK_ROOM', 'GRAVITY', 'MAGIC_ROOM', 'WONDER_ROOM']
+const SIDE_EFFECTS: SideEffect[] = ['REFLECT', 'LIGHT_SCREEN', 'SAFEGUARD', 'MIST', 'SPIKES', 'TOXIC_SPIKES', 'STEALTH_ROCK', 'TAILWIND', 'LUCKY_CHANT', ...FIELD_EFFECTS]
 /** What Baton Pass hands over. */
-const PASSED: Condition[] = ['SUBSTITUTE', 'SEEDED', 'CURSED', 'PERISHING', 'INGRAINED', 'FOCUSED']
+const PASSED: Condition[] = ['SUBSTITUTE', 'SEEDED', 'CURSED', 'PERISHING', 'INGRAINED', 'FOCUSED', 'EMBARGOED', 'HEAL_BLOCKED', 'AQUA_RING', 'LEVITATING', 'TELEKINESIS']
+/** What a FORM_CHANGED event can turn a Pokemon into, by its number. */
+const FORM_TYPES: Record<number, string[]> = {
+  492: ['GRASS'], 555: ['FIRE'], 10017: ['FIRE', 'PSYCHIC'], 570: ['DARK'], 571: ['DARK'], 648: ['NORMAL', 'PSYCHIC'], 10018: ['NORMAL', 'FIGHTING'],
+}
 
 /** Same names as the engine's Stat labels, because the log only has the words. */
 export const STATS: Record<string, string> = {
   ATTACK: 'Attack', DEFENSE: 'Defense', SP_ATTACK: 'Sp. Atk', SP_DEFENSE: 'Sp. Def', SPEED: 'Speed',
   ACCURACY: 'accuracy', EVASION: 'evasiveness',
+}
+
+const looks = ({ species, gender, dexNumber, types, ability }: Pokemon) => ({ species, gender, dexNumber, types, ability })
+
+/** With Illusion the log names another team member than the one coming in. A player's own Pokemon (with moves) is shown as it is. */
+const disguise = (team: Pokemon[], incoming: number, message: string) => {
+  const named = (message.match(/[a-z][a-z0-9-]*/g) ?? []).reverse().map((word) => team.find((p) => p.species === word)).find(Boolean)
+  return !named || team[incoming].moves || named.species === team[incoming].species ? {} : { ...looks(named), own: looks(team[incoming]) }
 }
 
 const without = (p: Pokemon, ...gone: Condition[]) => p.conditions.filter((c) => !gone.includes(c))
@@ -29,13 +43,18 @@ export function applyEvent(field: Field, e: BattleEvent): Field {
   if (!e.side) return field
   const side = field[e.side]
   if (e.type === 'SIDE_MARKED' || e.type === 'SIDE_UNMARKED') {
-    const effect = SIDE_EFFECTS[e.amount], others = side.effects.filter((x) => x !== effect)
-    return { ...field, [e.side]: { ...side, effects: e.type === 'SIDE_MARKED' ? [...others, effect] : others } }
+    const effect = SIDE_EFFECTS[e.amount]
+    const changed = (s: Side) => {
+      const others = field[s].effects.filter((x) => x !== effect)
+      return { ...field[s], effects: e.type === 'SIDE_MARKED' ? [...others, effect] : others }
+    }
+    return FIELD_EFFECTS.includes(effect as FieldEffect) ? { ...field, P1: changed('P1'), P2: changed('P2') } : { ...field, [e.side]: changed(e.side) }
   }
   const other = e.side === 'P1' ? 'P2' : 'P1'
   if (e.type === 'SWITCH') {   // what a Pokemon brought on itself, or did to its opponent, ends when it leaves
     const out = side.team[side.active], passed = e.message.includes('passed everything on')
     const team = side.team.map((p) => ({ ...p, ...p.own, own: undefined, stages: {}, confused: false, hidden: false, conditions: [] as Condition[] }))
+    team[e.amount] = { ...team[e.amount], ...disguise(team, e.amount, e.message) }
     if (passed) team[e.amount] = { ...team[e.amount], stages: out.stages, confused: out.confused, conditions: out.conditions.filter((c) => PASSED.includes(c)) }
     const freed = field[other].team.map((p) => ({ ...p, conditions: without(p, 'TRAPPED', 'INFATUATED') }))
     return { ...field, [other]: { ...field[other], team: freed }, [e.side]: { ...side, active: e.amount, team } }
@@ -48,12 +67,16 @@ export function applyEvent(field: Field, e: BattleEvent): Field {
       case 'SUBSTITUTE_MADE': return { currentHp: Math.max(0, p.currentHp - e.amount), conditions: [...without(p, 'TRAPPED'), 'SUBSTITUTE'] }
       case 'SUBSTITUTE_BROKE': return { conditions: without(p, 'SUBSTITUTE') }
       case 'SEEDED': return { conditions: [...without(p, 'SEEDED'), 'SEEDED'] }
-      case 'TYPE_CHANGED': return { types: [/became (\w+) type/.exec(e.message)?.[1] ?? p.types[0]] }
+      case 'TYPE_CHANGED': return { types: /became ([\w/]+) type/.exec(e.message)?.[1].split('/') ?? p.types, own: p.own ?? looks(p) }
       case 'TRAPPED': return { conditions: [...without(p, 'TRAPPED'), 'TRAPPED'] }
       case 'FREED': return { conditions: e.amount ? without(p, 'TRAPPED', 'SEEDED') : without(p, 'TRAPPED') }
       case 'MARKED': return { conditions: [...without(p, MARKS[e.amount]), MARKS[e.amount]] }
       case 'UNMARKED': return { conditions: without(p, MARKS[e.amount]) }
-      case 'TRANSFORMED': return { own: { dexNumber: p.dexNumber, types: p.types, ability: p.ability }, dexNumber: foe.dexNumber, types: foe.types, ability: foe.ability, stages: foe.stages }
+      case 'TRANSFORMED': return { own: p.own ?? looks(p), dexNumber: foe.dexNumber, types: foe.types, ability: foe.ability, stages: foe.stages }
+      case 'FORM_CHANGED': {
+        if (p.own?.dexNumber === e.amount) return { ...p.own, own: undefined }
+        return { species: / it is ([\w-]+)!$/.exec(e.message)?.[1] ?? p.species, dexNumber: e.amount, types: FORM_TYPES[e.amount] ?? p.types, own: p.own ?? looks(p) }
+      }
       case 'STAGES_COPIED': return { stages: foe.stages }
       case 'HEALED': return { currentHp: Math.min(p.maxHp, p.currentHp + e.amount) }
       case 'STAT_CHANGED': {
@@ -81,7 +104,8 @@ export function fieldOf(b: Battle): Field {
 }
 
 const SPECIAL: Record<string, string> = {
-  'nidoran-f': 'Nidoran♀', 'nidoran-m': 'Nidoran♂', 'mr-mime': 'Mr. Mime', farfetchd: "Farfetch'd", 'ho-oh': 'Ho-Oh',
+  'nidoran-f': 'Nidoran♀', 'nidoran-m': 'Nidoran♂', 'mr-mime': 'Mr. Mime', farfetchd: "Farfetch'd", 'ho-oh': 'Ho-Oh', 'mime-jr': 'Mime Jr.', 'porygon-z': 'Porygon-Z',
+  KINGS_ROCK: "King's Rock",
 }
 const STATUS: Record<string, string> = {
   BADLY_POISONED: 'badly poisoned', BURN: 'burned', POISON: 'poisoned', PARALYSIS: 'paralyzed', SLEEP: 'asleep', FREEZE: 'frozen',
@@ -101,7 +125,8 @@ export function readable(e: BattleEvent, field: Field, you: Side | null, players
   text = text.replace(/ used (.+)!$/, (_, move) => ` used ${pretty(move)}!`)
   text = text.replace(/ was afflicted: (\w+)\.$/, (_, s) => (s === 'SLEEP' ? ' fell asleep!' : ` was ${statusName(s)}!`))
   text = text.replace(/hurt by its (\w+)!/, (_, s) => `hurt by its ${s === 'BURN' ? 'burn' : 'poison'}!`)
-  text = text.replace(/ became (\w+) type!$/, (_, type) => ` became ${pretty(type)} type!`)
+  text = text.replace(/ became ([\w/]+) type!$/, (_, types) => ` became ${types.split('/').map(pretty).join('/')} type!`)
+  text = text.replace(/ it is ([\w-]+)!$/, (_, name) => ` it is ${pretty(name)}!`)
   if (!you) return text.replace(/\bP[12]\b/g, (side) => players[side as Side])
   const foe = you === 'P1' ? 'P2' : 'P1'
   return text

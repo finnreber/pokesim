@@ -107,7 +107,7 @@ Two abilities change a Pokemon's type (Forecast, Color Change). `BattlePokemon.t
 saved battles keep the original next to it. Weather made by an ability has no turn limit, stored as 0 turns left.
 
 Hidden Power is Dark with 70 power for everyone, which is
-what it works out to when every individual value is 31. Deoxys is the Attack Forme.
+what it works out to when every individual value is 31.
 
 ## Moves with a mechanic of their own
 
@@ -118,10 +118,15 @@ the API because log events carry the position.
 
 - **Transform** (Ditto): a `BattlePokemon` keeps its own species, stats and moves next to the current ones and gets them back when
   it leaves. Saved battles hold both.
-- **Smeargle** knows every move in the database (Chatter will be the exception once it is there), so it needs no Sketch.
+- **Smeargle** knows every move in the database except Chatter, so it needs no Sketch.
 - **Baton Pass** interrupts the turn: the battle waits for a replacement although nobody fainted, `MidTurn` remembers the move that is
   still to come, and `replaceFainted` finishes the turn.
 - **Power 1** in the database means that the engine works out the power or the damage.
+- **Forms** that are chosen before a battle (Rotom, Deoxys, Giratina, ...) are species of their own, with PokeAPI's ids from
+  10001 on; `ui.tsx` maps them to the number players know. Forms taken during a battle (Zen Mode, Relic Song) are in `Form`.
+- **Illusion**: a `Disguise` on the `BattlePokemon` changes its name in the log and what the opponent's view returns. Damage ends it.
+- **U-turn** and the like use the same `MidTurn` pause as Baton Pass; `SideMark.STEPPING_OUT` says that nothing is handed over.
+- **Rooms and Gravity** cover the whole field and are stored on both sides, so every check only looks at one.
 - **Gender** is rolled from the species' ratio when a battle is created, not chosen in the team editor.
 
 ## Held items

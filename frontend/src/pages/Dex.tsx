@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { api, type BaseStats, type Move, type SpeciesDetail } from '../api'
 import { pretty } from '../replay'
-import { allSpecies, ErrorText, inRegion, RegionFilter, Sprite, typeColor, TypeFilter, TypeTag, useLoad } from '../ui'
+import { allSpecies, ErrorText, inRegion, nationalDex, RegionFilter, Sprite, typeColor, TypeFilter, TypeTag, useLoad } from '../ui'
 import { MoveTable } from './Moves'
 
 const STATS: [keyof BaseStats, string][] = [['hp', 'HP'], ['attack', 'Attack'], ['defense', 'Defense'],
@@ -30,7 +30,7 @@ export function Dex({ dex }: { dex: number | null }) {
             <a href={`#/dex/${s.dexNumber}`} style={typeColor(s.types[0])}>
               <Sprite dex={s.dexNumber} name={s.name} />
               <strong>{pretty(s.name)}</strong>
-              <span className="num">{s.dexNumber}</span>
+              <span className="num">{nationalDex(s.dexNumber)}</span>
             </a>
           </li>
         ))}

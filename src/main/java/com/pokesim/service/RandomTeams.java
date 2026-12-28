@@ -4,8 +4,10 @@ import com.pokesim.engine.BattlePokemon;
 import com.pokesim.engine.BattleSide;
 import com.pokesim.engine.Item;
 import com.pokesim.engine.Move;
+import com.pokesim.engine.PokemonType;
 import com.pokesim.engine.Ruleset;
 import com.pokesim.engine.Side;
+import com.pokesim.engine.Special;
 import com.pokesim.persistence.MoveEntity;
 import com.pokesim.persistence.MoveRepository;
 import com.pokesim.persistence.SpeciesEntity;
@@ -46,19 +48,37 @@ public class RandomTeams {
             Collections.shuffle(learnable, random);
             List<Move> chosen = new ArrayList<>(List.of(firstAttack.toEngine()));
             learnable.stream().limit(3).forEach(m -> chosen.add(m.toEngine()));
-            party.add(BattlePokemon.create(EngineMapper.species(s), Ruleset.LEVEL, chosen,
-                    s.getAbilities().get(random.nextInt(s.getAbilities().size())), item(s, chosen, random), EngineMapper.gender(s, random), rules));
+            Item item = item(s, chosen, random);
+            party.add(BattlePokemon.create(EngineMapper.species(s, item), Ruleset.LEVEL, chosen,
+                    s.getAbilities().get(random.nextInt(s.getAbilities().size())), item, EngineMapper.gender(s, random), rules));
         }
         return new BattleSide(id, party);
     }
 
     /** Any item that is of some use to this Pokemon. */
     private static Item item(SpeciesEntity species, List<Move> moves, Random random) {
+        if (species.getName().equals("giratina-origin")) return Item.GRISEOUS_ORB;
         List<Item> useful = Arrays.stream(Item.values()).filter(item -> switch (item) {
             case NONE -> false;
             case LIGHT_BALL -> species.getName().equals("pikachu");
             case THICK_CLUB -> species.getName().equals("cubone") || species.getName().equals("marowak");
-            case CHOICE_BAND -> moves.stream().allMatch(Move::isDamaging);
+            case ADAMANT_ORB -> species.getName().equals("dialga");
+            case LUSTROUS_ORB -> species.getName().equals("palkia");
+            case GRISEOUS_ORB, FLAME_ORB, TOXIC_ORB, STICKY_BARB, IRON_BALL, LAGGING_TAIL, RING_TARGET, FLOAT_STONE, SHED_SHELL -> false;
+            case SOUL_DEW -> species.getName().equals("latias") || species.getName().equals("latios");
+            case DEEP_SEA_TOOTH, DEEP_SEA_SCALE -> species.getName().equals("clamperl");
+            case METAL_POWDER, QUICK_POWDER -> species.getName().equals("ditto");
+            case LUCKY_PUNCH -> species.getName().equals("chansey");
+            case STICK -> species.getName().equals("farfetchd");
+            case BURN_DRIVE, CHILL_DRIVE, DOUSE_DRIVE, SHOCK_DRIVE -> species.getName().equals("genesect");
+            case BLACK_SLUDGE -> species.getPrimaryType() == PokemonType.POISON || species.getSecondaryType() == PokemonType.POISON;
+            case EVIOLITE -> species.isEvolves();
+            case POWER_HERB -> moves.stream().anyMatch(m -> m.effects().charge() != null);
+            case BIG_ROOT -> moves.stream().anyMatch(m -> m.effects().drainPercent() > 0);
+            case GRIP_CLAW, BINDING_BAND -> moves.stream().anyMatch(m -> m.effects().special() == Special.TRAP);
+            case LIGHT_CLAY -> moves.stream().anyMatch(m -> m.effects().special() == Special.REFLECT || m.effects().special() == Special.LIGHT_SCREEN);
+            case DAMP_ROCK, HEAT_ROCK, SMOOTH_ROCK, ICY_ROCK -> moves.stream().anyMatch(m -> m.effects().weather() != null);
+            case CHOICE_BAND, CHOICE_SPECS, CHOICE_SCARF -> moves.stream().allMatch(Move::isDamaging);
             default -> item.boosts() == null || moves.stream().anyMatch(m -> m.isDamaging() && m.type() == item.boosts());
         }).toList();
         return useful.get(random.nextInt(useful.size()));

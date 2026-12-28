@@ -32,7 +32,7 @@ public enum Weather {
 
     /** Null means it cannot miss. */
     public Integer accuracy(Move move) {
-        if (move.name().equals("thunder")) {
+        if (move.name().equals("thunder") || move.name().equals("hurricane")) {
             if (this == RAIN) return null;
             if (this == SUN) return 50;
         }

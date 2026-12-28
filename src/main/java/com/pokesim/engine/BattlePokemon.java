@@ -9,7 +9,8 @@ import java.util.stream.IntStream;
 /** One Pokemon in a battle: species + level + computed stats + mutable battle state. */
 public final class BattlePokemon {
     public static final int MAX_STAGE = 6;
-    private static final List<Mark> PASSED_ON = List.of(Mark.FOCUSED, Mark.INGRAINED, Mark.CURSED, Mark.PERISHING, Mark.LOCKED_ON);
+    private static final List<Mark> PASSED_ON = List.of(Mark.FOCUSED, Mark.INGRAINED, Mark.CURSED, Mark.PERISHING, Mark.LOCKED_ON,
+            Mark.EMBARGOED, Mark.HEAL_BLOCKED, Mark.AQUA_RING, Mark.LEVITATING, Mark.TELEKINESIS);
 
     private final Species ownSpecies;
     private final StatBlock ownStats;
@@ -47,6 +48,11 @@ public final class BattlePokemon {
     /** It already acted this turn, or it is on its way out. Never saved. */
     private boolean acted;
     private boolean leaving;
+    /** The move it chose this turn, for Sucker Punch and Me First. Never saved. */
+    private Move planned;
+    private Disguise disguise;
+    /** The team it belongs to, null until it has one. */
+    private BattleSide team;
     /** Index of a two-turn move in progress, or of the move it must recover from. Null when free to choose. */
     private Integer committedMove;
     private boolean recharging;
@@ -91,8 +97,22 @@ public final class BattlePokemon {
     }
 
     public Species species() { return species; }
-    public String name() { return species.name(); }
-    public List<PokemonType> types() { return conditions.changedType() == null ? species.types() : List.of(conditions.changedType()); }
+    /** What everyone believes it is called. For what it really is, ask {@link #species}. */
+    public String name() { return disguise != null ? disguise.name() : species.name(); }
+    Disguise disguise() { return disguise; }
+    void setDisguise(Disguise disguise) { this.disguise = disguise; }
+    void join(BattleSide team) { this.team = team; }
+    /** Whether something covers its half of the field. */
+    boolean under(SideMark mark) { return team != null && team.has(mark); }
+    /** Retaliate avenges it. */
+    void fallen() { if (team != null) team.setMark(SideMark.FALLEN, 2); }
+    Move planned() { return planned; }
+    void setPlanned(Move planned) { this.planned = planned; }
+    public List<PokemonType> types() {
+        List<PokemonType> types = conditions.changedType() == null ? species.types() : List.of(conditions.changedType());
+        if (!has(Mark.ROOSTING) || !types.contains(PokemonType.FLYING)) return types;
+        return types.size() == 1 ? List.of(PokemonType.NORMAL) : types.stream().filter(t -> t != PokemonType.FLYING).toList();
+    }
     public int level() { return level; }
     public StatBlock stats() { return stats; }
     public List<MoveSlot> moves() { return moves; }
@@ -115,6 +135,15 @@ public final class BattlePokemon {
     void setAbilityIgnored(boolean ignored) { this.abilityIgnored = ignored; }
     Ability ownAbility() { return ownAbility; }
     public Item item() { return item; }
+    /** NONE while something keeps its item from working. */
+    public Item activeItem() { return ability().disablesItem() || has(Mark.EMBARGOED) || under(SideMark.MAGIC_ROOM) ? Item.NONE : item; }
+    /** Nobody can take or replace its item. */
+    boolean keepsItem() { return ability().keepsItem() || isBoundTo(item); }
+    /** Without it, it would be another Pokemon. */
+    boolean isBoundTo(Item item) {
+        return item.plate() && species.name().equals("arceus") || item.drive() && species.name().equals("genesect")
+                || item == Item.GRISEOUS_ORB && species.name().startsWith("giratina");
+    }
     Item usedItem() { return usedItem; }
     void setUsedItem(Item item) { this.usedItem = item; }
     public Gender gender() { return gender; }
@@ -126,11 +155,26 @@ public final class BattlePokemon {
     public int mark(Mark mark) { return conditions.marks().getOrDefault(mark, 0); }
     public boolean has(Mark mark) { return conditions.marks().containsKey(mark); }
     void setMark(Mark mark, int value) { conditions = conditions.with(mark, value); }
-    boolean immuneTo(Move move) { return ability().immuneTo(move) && !(move.type() == PokemonType.GROUND && has(Mark.INGRAINED)); }
+    boolean immuneTo(Move move) {
+        boolean ground = move.type() == PokemonType.GROUND;
+        if (ground && isPulledDown()) return false;
+        return (ground && move.isDamaging() && isLifted()) || hooks().stream().anyMatch(h -> h.immuneTo(move));
+    }
+    private boolean isLifted() { return has(Mark.LEVITATING) || has(Mark.TELEKINESIS); }
+    /** Even if it can fly. */
+    boolean isPulledDown() { return has(Mark.INGRAINED) || has(Mark.GROUNDED) || under(SideMark.GRAVITY) || activeItem() == Item.IRON_BALL; }
+    /** In tenths of a kilogram. */
+    int weight() {
+        int weight = Math.max(1, species.weight() - 1000 * mark(Mark.LIGHTER));
+        for (BattleHooks h : hooks()) weight = weight * h.weightPercent() / 100;
+        return weight;
+    }
+    /** Whether it holds the opponent up in the sky. */
+    boolean isCarrying() { return committedMove != null && !recharging && moves.get(committedMove).move().is(Special.SKY_DROP); }
     /** Spikes and Arena Trap do not reach the others. */
-    boolean isGrounded() { return has(Mark.INGRAINED) || (!types().contains(PokemonType.FLYING) && ability != Ability.LEVITATE); }
+    boolean isGrounded() { return isPulledDown() || (!types().contains(PokemonType.FLYING) && ability != Ability.LEVITATE && !isLifted() && activeItem() != Item.AIR_BALLOON); }
     /** Everything it has that can take part in a battle. */
-    List<BattleHooks> hooks() { return List.of(ability(), item); }
+    List<BattleHooks> hooks() { return List.of(ability(), activeItem()); }
     Integer committedMove() { return committedMove; }
     boolean isRecharging() { return recharging; }
     Integer choiceMove() { return choiceMove; }
@@ -173,7 +217,7 @@ public final class BattlePokemon {
     /** Transform. It keeps its name, HP and item. */
     void copyForm(BattlePokemon target) {
         Species seen = target.species;
-        takeForm(new Species(seen.dexNumber(), species.name(), seen.types(), seen.baseStats(), seen.weight()),
+        takeForm(new Species(seen.dexNumber(), species.name(), seen.types(), seen.baseStats(), seen.weight(), species.evolves()),
                 new StatBlock(maxHp(), target.stats.attack(), target.stats.defense(), target.stats.spAttack(), target.stats.spDefense(), target.stats.speed()),
                 target.moves.stream().map(m -> new MoveSlot(m.move().withPp(Math.min(5, m.move().pp())))).toList());
         conditions = conditions.withType(target.conditions.changedType()).with(Mark.TRANSFORMED, 1)
@@ -205,6 +249,25 @@ public final class BattlePokemon {
         this.moves = moves;
     }
 
+    /** Keeps its moves, and as much HP as its species would have. */
+    void changeForm(Form form, Ruleset rules) {
+        if (form == null) {
+            takeForm(ownSpecies, ownStats, moves);
+            return;
+        }
+        StatBlock s = rules.computeStats(form.baseStats, level);
+        takeForm(new Species(form.dexNumber, species.name(), form.types, form.baseStats, species.weight(), species.evolves()),
+                new StatBlock(maxHp(), s.attack(), s.defense(), s.spAttack(), s.spDefense(), s.speed()), moves);
+    }
+
+    void setStats(StatBlock stats) { this.stats = stats; }
+
+    /** Reflect Type. */
+    void setTypes(List<PokemonType> types) {
+        species = new Species(species.dexNumber(), species.name(), types, species.baseStats(), species.weight(), species.evolves());
+        conditions = conditions.withType(null);
+    }
+
     /** Mimic: the new move takes this position. */
     void learn(int position, Move move) {
         List<MoveSlot> changed = new ArrayList<>(moves);
@@ -214,7 +277,7 @@ public final class BattlePokemon {
 
     /** Null while it is in its own form. */
     OwnForm ownForm() {
-        if (moves == ownMoves) return null;
+        if (moves == ownMoves && stats == ownStats && species == ownSpecies) return null;
         return new OwnForm(ownSpecies.dexNumber(), ownSpecies.types(), ownSpecies.baseStats(), ownSpecies.weight(), ownStats,
                 ownMoves.stream().map(MoveState::of).toList());
     }
@@ -266,6 +329,8 @@ public final class BattlePokemon {
         returnToOwnForm();
         acted = false;
         leaving = false;
+        planned = null;
+        disguise = null;
         if (status == StatusCondition.SLEEP) sleepTurns = Math.max(sleepTurns, sleepLength);
         ability = ownAbility;
         entered = false;

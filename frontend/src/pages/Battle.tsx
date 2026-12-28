@@ -186,7 +186,7 @@ export function BattlePage({ id }: { id: string }) {
               {battle.you.team.map((p, i) => (
                 <button key={i} disabled={!canAct || p.fainted || i === battle.you.activeIndex || (battle.trapped && !mustReplace)} style={typeColor(p.types[0])} onClick={() => act('SWITCH', i)}
                   aria-label={`Switch to ${pretty(p.species)}, ${p.currentHp} of ${p.maxHp} HP`}>
-                  <Sprite dex={p.dexNumber} name={p.species} />
+                  <Sprite dex={p.dexNumber} name={p.species} type={p.types[0]} />
                   <span>{pretty(p.species)}</span>
                   <small className="num">{p.fainted ? 'Fainted' : i === battle.you.activeIndex ? 'In battle' : `${p.currentHp}/${p.maxHp}`}</small>
                 </button>

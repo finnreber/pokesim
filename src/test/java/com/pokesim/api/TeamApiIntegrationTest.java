@@ -259,6 +259,16 @@ class TeamApiIntegrationTest extends IntegrationTestBase {
                 .andExpect(jsonPath("$.errors[0]").value("members[0]: arcanine cannot have the ability Levitate in this game"));
     }
 
+    @Test @DisplayName("Giratina's Origin Forme needs the Griseous Orb, and only that form may hold it")
+    void giratina() throws Exception {
+        String token = registerAndLogin(), orb = "{\"item\":\"GRISEOUS_ORB\",";
+        String origin = member(10007, legalMoves(10007, 1)), altered = member(487, legalMoves(487, 1));
+        mvc.perform(post("/api/v1/teams").header(AUTH, bearer(token)).contentType(JSON).content(team("Good", origin.replaceFirst("\\{", orb), altered)))
+                .andExpect(status().isCreated());
+        mvc.perform(post("/api/v1/teams").header(AUTH, bearer(token)).contentType(JSON).content(team("Bad", origin, altered.replaceFirst("\\{", orb))))
+                .andExpect(status().is4xxClientError()).andExpect(jsonPath("$.errors.length()").value(2));
+    }
+
     @Test @DisplayName("a member's item: listed publicly, saved, none by default, and refused when it does not exist")
     void items() throws Exception {
         mvc.perform(get("/api/v1/items")).andExpect(status().isOk())

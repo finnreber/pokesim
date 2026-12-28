@@ -15,6 +15,7 @@ public final class BattleSide {
         if (team.isEmpty() || team.size() > 6) throw new IllegalArgumentException("team must have 1-6 Pokemon");
         this.id = id;
         this.team = List.copyOf(team);
+        this.team.forEach(p -> p.join(this));
     }
 
     public Side id() { return id; }
