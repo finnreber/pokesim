@@ -75,6 +75,31 @@ it('replays marks, effects on a side, Haze and Baton Pass', () => {
   expect(applyEvent(marked, ev('STAGES_RESET', null)).P1.team[0].stages).toEqual({})
 })
 
+it('shows the disguise of Illusion to others, until it wears off', () => {
+  const start = field()
+  start.P1.team[1] = { ...mon('zoroark'), dexNumber: 571, types: ['DARK'] }
+  start.P1.team.push({ ...mon('scizor'), dexNumber: 212, types: ['BUG', 'STEEL'] })
+  const e = ev('SWITCH', 'P1', 'P1 withdrew pikachu and sent out scizor!', 1)
+  const seen = applyEvent(start, e)
+  expect(seen.P1.team[1]).toMatchObject({ species: 'scizor', dexNumber: 212, types: ['BUG', 'STEEL'] })
+  const worn = ev('FORM_CHANGED', 'P1', 'The illusion wore off: it is zoroark!', 571)
+  expect(applyEvent(seen, worn).P1.team[1]).toMatchObject({ species: 'zoroark', dexNumber: 571, types: ['DARK'], own: undefined })
+  expect(readable(worn, seen, null)).toBe('The illusion wore off: it is Zoroark!')
+  expect(applyEvent(start, { ...e, message: 'P1 withdrew scizor and sent out zoroark!' }).P1.team[1].species).toBe('zoroark')
+  start.P1.team[1].moves = []   // the player's own
+  expect(applyEvent(start, e).P1.team[1].species).toBe('zoroark')
+})
+
+it('replays a change of form, and effects on the whole field', () => {
+  const zen = applyEvent(field(), ev('FORM_CHANGED', 'P1', 'pikachu changed form!', 10017))
+  expect(zen.P1.team[0]).toMatchObject({ species: 'pikachu', dexNumber: 10017, types: ['FIRE', 'PSYCHIC'] })
+  expect(applyEvent(zen, ev('FORM_CHANGED', 'P1', 'pikachu changed form!', 1)).P1.team[0]).toMatchObject({ dexNumber: 1, types: ['NORMAL'] })
+  const room = applyEvent(field(), ev('SIDE_MARKED', 'P2', '', 9))
+  expect([room.P1.effects, room.P2.effects]).toEqual([['TRICK_ROOM'], ['TRICK_ROOM']])
+  expect(applyEvent(room, ev('SIDE_UNMARKED', 'P1', '', 9)).P2.effects).toEqual([])
+  expect(applyEvent(field(), ev('TYPE_CHANGED', 'P1', 'pikachu became WATER/GROUND type!')).P1.team[0].types).toEqual(['WATER', 'GROUND'])
+})
+
 it('replays a type change', () => {
   const e = ev('TYPE_CHANGED', 'P1', 'pikachu became WATER type!')
   expect(applyEvent(field(), e).P1.team[0].types).toEqual(['WATER'])

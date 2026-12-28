@@ -125,8 +125,8 @@ public class AiOpponent {
      * HP, and a stat change 25% while the user is healthy, but only up to 2 stages. Zero for anything that would fail.
      */
     private double moveScore(BattlePokemon user, BattlePokemon foe, Move chosen, Weather weather) {
-        Move move = weather.adapt(chosen);
-        if (move.targetsFoe() && (foe.ability().immuneTo(move) || (foe.isHidden() && !foe.charge().reachedBy(move)))) return 0;
+        Move move = BattleEngine.adapt(user, chosen, weather);
+        if (move.targetsFoe() && ((!move.isDamaging() && foe.ability().immuneTo(move)) || (foe.isHidden() && !foe.charge().reachedBy(move)))) return 0;
         if (!move.isDamaging() && user.item().locksMove()) return 0;
         if (!move.isDamaging() && move.targetsFoe() && foe.hasSubstitute()) return 0;
         Integer accuracy = weather.accuracy(move);
@@ -161,7 +161,8 @@ public class AiOpponent {
     /** Attacks that cost the user something, or that the foe can answer. */
     private static double worth(Special special) {
         return special == null ? 1 : switch (special) {
-            case SELF_KO -> 0.4;
+            case SELF_KO, FINAL_GAMBIT -> 0.4;
+            case SUCKER_PUNCH -> 0.7;
             case FOCUS_PUNCH, DELAYED -> 0.5;
             default -> 1;
         };
@@ -203,6 +204,10 @@ public class AiOpponent {
             case BELLY_DRUM -> user.stage(Stat.ATTACK) < 2 && user.currentHp() * 5 > user.maxHp() * 4 ? 0.35 * foe.maxHp() : 0;
             case TAUNT -> foe.has(Mark.TAUNTED) || foe.moves().stream().allMatch(s -> s.move().isDamaging()) ? 0 : 0.15 * foe.maxHp();
             case INGRAIN -> user.has(Mark.INGRAINED) ? 0 : 0.15 * foe.maxHp();
+            case AQUA_RING -> user.has(Mark.AQUA_RING) ? 0 : 0.15 * foe.maxHp();
+            case PSYCHO_SHIFT -> user.status() != StatusCondition.NONE && foe.status() == StatusCondition.NONE ? 0.35 * foe.maxHp() : 0;
+            case AUTOTOMIZE -> user.stage(Stat.SPEED) < 2 && user.currentHp() * 2 > user.maxHp() ? 0.2 * foe.maxHp() : 0;
+            case ACUPRESSURE -> user.stages().size() < 2 && user.currentHp() * 2 > user.maxHp() ? 0.2 * foe.maxHp() : 0;
             case PAIN_SPLIT -> Math.max(0, (foe.currentHp() - user.currentHp()) / 2.0);
             case METRONOME, ASSIST, NATURE_POWER -> 0.15 * foe.maxHp();
             default -> 0;
@@ -223,6 +228,14 @@ public class AiOpponent {
             case REFRESH -> user.status() == StatusCondition.NONE || user.status() == StatusCondition.SLEEP || user.status() == StatusCondition.FREEZE ? 0 : 0.2 * foe.maxHp();
             case REFLECT -> mine.marks().containsKey(SideMark.REFLECT) || low ? 0 : 0.2 * foe.maxHp();
             case LIGHT_SCREEN -> mine.marks().containsKey(SideMark.LIGHT_SCREEN) || low ? 0 : 0.2 * foe.maxHp();
+            case HEALING_WISH, LUNAR_DANCE -> user.currentHp() * 4 < user.maxHp()
+                    && mine.team().stream().anyMatch(p -> p != user && !p.isFainted() && p.currentHp() * 2 < p.maxHp()) ? 0.4 * foe.maxHp() : 0;
+            case TAILWIND -> mine.marks().containsKey(SideMark.TAILWIND) || low || user.stats().speed() > foe.stats().speed() ? 0 : 0.2 * foe.maxHp();
+            case TRICK_ROOM -> mine.marks().containsKey(SideMark.TRICK_ROOM) || low || user.stats().speed() >= foe.stats().speed() ? 0 : 0.2 * foe.maxHp();
+            case STEALTH_ROCK -> low || theirs.marks().containsKey(SideMark.STEALTH_ROCK) ? 0
+                    : 0.12 * foe.maxHp() * theirs.team().stream().filter(p -> p != foe && !p.isFainted()).count();
+            case TOXIC_SPIKES -> low ? 0 : (2 - theirs.marks().getOrDefault(SideMark.TOXIC_SPIKES, 0)) * 0.04 * foe.maxHp()
+                    * theirs.team().stream().filter(p -> p != foe && !p.isFainted()).count();
             case SPIKES -> low ? 0 : (3 - theirs.marks().getOrDefault(SideMark.SPIKES, 0)) * 0.03 * foe.maxHp()
                     * theirs.team().stream().filter(p -> p != foe && !p.isFainted()).count();
             default -> 0;

@@ -17,7 +17,7 @@ public class OpenApiConfig {
                         .title("Pokesim API")
                         .version("v1")
                         .description("""
-                                Pokemon battle simulator (Gen 5 mechanics, Kanto, Johto and Hoenn). \
+                                Pokemon battle simulator (Gen 5 mechanics, Kanto to Unova). \
                                 Unofficial, non-commercial fan project; Pokemon is a trademark of Nintendo / Creatures / \
                                 GAME FREAK / The Pokemon Company. Data from PokeAPI.
 

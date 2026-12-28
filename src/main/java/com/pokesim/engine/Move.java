@@ -17,7 +17,14 @@ public record Move(String name, PokemonType type, int power, Integer accuracy, i
                    int priority, StatusCondition ailment, int ailmentChance, int recoilDivisor, MoveEffects effects,
                    MoveCategory category) {
 
-    private static final Set<String> THAWS_USER = Set.of("flame-wheel", "sacred-fire");
+    private static final Set<String> THAWS_USER = Set.of("flame-wheel", "sacred-fire", "flare-blitz", "scald", "fusion-flare");
+    /** Wide Guard stops the ones that would hit several Pokemon. */
+    private static final Set<String> SPREAD = Set.of("acid", "air-cutter", "blizzard", "bubble", "earthquake", "eruption", "explosion", "heat-wave", "hyper-voice",
+            "icy-wind", "magnitude", "muddy-water", "powder-snow", "razor-leaf", "razor-wind", "rock-slide", "self-destruct", "surf", "swift", "twister",
+            "water-spout", "bulldoze", "discharge", "electroweb", "glaciate", "incinerate", "lava-plume", "relic-song", "searing-shot", "sludge-wave",
+            "snarl", "struggle-bug", "synchronoise");
+    /** Gravity keeps these on the ground. */
+    private static final Set<String> AIRBORNE = Set.of("fly", "bounce", "sky-drop", "jump-kick", "high-jump-kick", "splash", "magnet-rise", "telekinesis");
 
     public Move {
         Objects.requireNonNull(name, "name");
@@ -110,6 +117,8 @@ public record Move(String name, PokemonType type, int power, Integer accuracy, i
         return effects.charge() == null && !effects.stealsItem() && (effects.special() == null || effects.special().canBeBorrowed());
     }
 
+    boolean hitsSeveral() { return SPREAD.contains(name); }
+    boolean needsAir() { return AIRBORNE.contains(name); }
     boolean thawsUser() { return THAWS_USER.contains(name); }
 
     /** Used automatically when every move is out of PP. Its recoil is a quarter of the user's max HP. */

@@ -156,7 +156,7 @@ class MoveRowTest(unittest.TestCase):
         self.assertEqual(("BADLY_POISONED", 0, 100), (r["ailment"], r["power"], r["ailment_chance"]))
 
     def test_unsupported_ailment_on_status_move_is_excluded(self):
-        r, reason, _ = self.row(move(281, "heal-block", "normal", None, None, 10, "status", "ailment", "heal-block"))
+        r, reason, _ = self.row(move(281, "odd-status", "normal", None, None, 10, "status", "ailment", "heal-block"))
         self.assertIsNone(r)
         self.assertIn("unsupported effect", reason)
 
@@ -223,9 +223,9 @@ class MoveRowTest(unittest.TestCase):
         self.assertEqual(4, r["recoil_divisor"])
 
     def test_exclusions(self):
-        cases = [move(1, "crush-grip", "normal", None, 100, 5, "physical", "damage"),        # no fixed power
+        cases = [move(1, "odd-grip", "normal", None, 100, 5, "physical", "damage"),          # no fixed power
                  move(2, "struggle", "normal", 50, None, 1, "physical", "damage"),           # blocklist
-                 move(3, "trick-room", "psychic", None, None, 5, "status", "whole-field-effect"),   # category
+                 move(3, "odd-room", "psychic", None, None, 5, "status", "whole-field-effect"),   # category
                  move(4, "moonblast", "fairy", 95, 100, 15, "special", "damage", generation="generation-vi")]
         for m in cases:
             self.assertIsNone(self.row(m)[0], m["name"])
@@ -235,6 +235,10 @@ class MoveRowTest(unittest.TestCase):
         self.assertEqual((1, {"special": "LEVEL_DAMAGE", "contact": True}), (toss["power"], toss["effects"]))
         self.assertEqual({"special": "STOCKPILE"}, self.effects(254, "stockpile", "normal", None, None, 20, "status", "unique",
                                                                 stats=[("defense", 1)], target="user"))
+
+    def test_shell_smash_is_nothing_but_stat_changes(self):
+        smash = self.effects(504, "shell-smash", "normal", None, None, 15, "status", "unique", stats=[("attack", 2), ("defense", -1)], target="user")
+        self.assertEqual((True, 2), (smash["onUser"], len(smash["statChanges"])))
 
     def test_fairy_typed_move_that_was_not_rewound_is_excluded(self):
         r, reason, _ = self.row(move(5, "odd", "fairy", 40, 100, 10, "special", "damage"))
@@ -256,12 +260,15 @@ class EndToEndTest(unittest.TestCase):
                  move(94, "psychic", "psychic", 90, 100, 10, "special", "damage-lower", stats=[("special-defense", -1)], stat_chance=10),
                  move(165, "struggle", "normal", 50, None, 1, "physical", "damage"),
                  move(166, "sketch", "normal", None, None, 1, "status", "unique")]
-        self.db = {f"pokemon/{p['id']}": p for p in mons} | {f"pokemon-species/{p['id']}": {"gender_rate": 4} for p in mons} | {f"move/{m['name']}": m for m in moves}
+        self.db = {f"pokemon/{p['id']}": p for p in mons} | {
+            f"pokemon-species/{p['id']}": {"name": p["name"], "gender_rate": 4, "evolves_from_species": named("pikachu") if p["id"] == 2 else None}
+            for p in mons} | {f"move/{m['name']}": m for m in moves}
 
     def test_dataset_and_sql_load_into_a_real_database(self):
         species, moves, learn, report = g.build_dataset(lambda path: self.db[path], 4, FRLG, 3)
 
         self.assertEqual(["pikachu", "clefairy", "farfetchd"], [s["name"] for s in species])
+        self.assertEqual([True, False, False], [s["evolves"] for s in species])   # the test Clefairy evolves from Pikachu
         self.assertEqual(["ditto-like"], report["no_moves"])
         self.assertEqual("NORMAL", species[1]["primary_type"])        # Clefairy rewound
         self.assertEqual(95, next(m for m in moves if m["name"] == "thunderbolt")["power"])
@@ -269,7 +276,7 @@ class EndToEndTest(unittest.TestCase):
 
         con = sqlite3.connect(":memory:")
         for migration in ("V1__reference_data.sql", "V6__move_effects.sql", "V8__species_abilities.sql", "V16__gen5_rules.sql",
-                          "V19__gender_and_weight.sql"):
+                          "V19__gender_and_weight.sql", "V21__evolves.sql"):
             con.executescript((MIGRATIONS / migration).read_text(encoding="utf-8"))
         con.executescript(self.for_sqlite(g.generate_sql(species, moves, learn, NOTHING_SEEDED, "2026-01-01")))
         self.assertEqual(3, con.execute("SELECT COUNT(*) FROM pokemon_species").fetchone()[0])
@@ -278,7 +285,7 @@ class EndToEndTest(unittest.TestCase):
 
     def test_a_pokemon_with_sketch_learns_everything(self):
         self.db["pokemon/3"] = pokemon(3, "smeargle", ["normal"], [("sketch", "level-up")])
-        self.db["pokemon-species/3"] = {"gender_rate": 4}
+        self.db["pokemon-species/3"] = {"name": "smeargle", "gender_rate": 4}
         _, moves, learn, _ = g.build_dataset(lambda path: self.db[path], 4, FRLG, 3)
         self.assertEqual({m["id"] for m in moves}, {row["move_id"] for row in learn if row["species_id"] == 3})
 
@@ -303,10 +310,14 @@ class EndToEndTest(unittest.TestCase):
         self.assertIn("UPDATE moves SET power = 90 WHERE id = 94;", g.generate_sql(species, moves, learn, seeded, "2026-01-01"))
 
     def test_committed_migrations_load_and_match(self):
-        seeded = g.load_seeded(MIGRATIONS, before=21)
-        self.assertEqual((386, 351), (len(seeded["species"]), len(seeded["moves"])))
+        seeded = g.load_seeded(MIGRATIONS, before=24)
+        self.assertEqual((667, 556), (len(seeded["species"]), len(seeded["moves"])))
         self.assertEqual({"gen-5"}, {group for _, _, group in seeded["learnable"]})
-        self.assertEqual(351, sum(1 for dex, _, _ in seeded["learnable"] if dex == 235))   # Smeargle knows them all
+        self.assertEqual(555, sum(1 for dex, _, _ in seeded["learnable"] if dex == 235))   # Smeargle knows all but Chatter
+        species = {s["name"]: s for s in seeded["species"].values()}
+        self.assertEqual((10001, 180), (species["deoxys-attack"]["id"], species["deoxys-attack"]["base_attack"]))
+        self.assertEqual(("ELECTRIC", "WATER"), (species["rotom-wash"]["primary_type"], species["rotom-wash"]["secondary_type"]))
+        self.assertEqual((True, False), (species["scyther"]["evolves"], species["scizor"]["evolves"]))
         self.assertEqual("PHYSICAL", next(m for m in seeded["moves"].values() if m["name"] == "fire-punch")["category"])
 
     def test_quotes_in_names_are_escaped(self):

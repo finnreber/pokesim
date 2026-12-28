@@ -12,6 +12,8 @@ public record MoveEffects(List<StatChange> statChanges, boolean onUser, int stat
                           int critStage, int drainPercent, int healPercent, boolean contact,
                           Charge charge, boolean recharge, boolean knocksOffItem, boolean stealsItem,
                           int minHits, int maxHits, Weather weather, Special special) {
+    /** A critical stage of 6 or more, as Frost Breath has. */
+    static final int ALWAYS_CRITICAL = 6;
     public static final MoveEffects NONE = new MoveEffects(null, false, 0, 0, 0, 0, 0, 0);
 
     /** An effect of a move that does not touch its target. */
@@ -60,7 +62,7 @@ public record MoveEffects(List<StatChange> statChanges, boolean onUser, int stat
         }
         if (confusionChance > 0) parts.add(chance(confusionChance, "confuses") + " the target");
         if (flinchChance > 0) parts.add(chance(flinchChance, "makes") + " the target flinch");
-        if (critStage > 0) parts.add("lands critical hits more often");
+        if (critStage > 0) parts.add(critStage >= ALWAYS_CRITICAL ? "always lands a critical hit" : "lands critical hits more often");
         if (drainPercent > 0) parts.add("heals the user by " + drainPercent + "% of the damage");
         if (healPercent > 0) parts.add("heals the user by " + healPercent + "% of its max HP");
         if (weather != null) parts.add(switch (weather) {

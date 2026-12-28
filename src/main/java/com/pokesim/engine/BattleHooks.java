@@ -40,13 +40,13 @@ interface BattleHooks {
     default int powerPercent(BattlePokemon self, BattlePokemon foe, Move move, Weather weather) { return 100; }
     default int attackPercent(BattlePokemon self, MoveCategory category, Weather weather) { return 100; }
     default int foeAttackPercent(Move move) { return 100; }
-    default int defensePercent(BattlePokemon self, MoveCategory category) { return 100; }
-    default int accuracyPercent(MoveCategory category) { return 100; }
+    default int defensePercent(BattlePokemon self, MoveCategory category, Weather weather) { return 100; }
+    default int accuracyPercent(BattlePokemon foe, MoveCategory category) { return 100; }
     default int foeAccuracyPercent(BattlePokemon self, Move move, Weather weather) { return 100; }
     default int speedPercent(BattlePokemon self, Weather weather) { return 100; }
     /** Of the final damage it does and takes. */
     default int damagePercent(double effectiveness, boolean crit) { return 100; }
-    default int damageTakenPercent(BattlePokemon self, double effectiveness) { return 100; }
+    default int damageTakenPercent(BattlePokemon self, Move move, double effectiveness) { return 100; }
     /** The bonus for attacks of its own type. */
     default int stabPercent() { return 150; }
     default int weightPercent() { return 100; }
@@ -55,12 +55,12 @@ interface BattleHooks {
     default int secondaryChancePercent() { return 100; }
 
     /** Plain chances from 0 to 100. */
-    default int moveFirstPercent() { return 0; }
+    default int moveFirstPercent(BattlePokemon self) { return 0; }
     default int survivePercent(BattlePokemon self) { return 0; }
     /** For attacks that cannot already make the target flinch. */
     default int flinchPercent() { return 0; }
     /** Added to the move's own critical stage. */
-    default int critStage() { return 0; }
+    default int critStage(BattlePokemon self) { return 0; }
     /** The opponent's stat stages do not matter to it. */
     default boolean ignoresStages() { return false; }
     /** The opponent's ability cannot get in the way of its moves. */
@@ -79,6 +79,26 @@ interface BattleHooks {
     /** Among moves of the same priority. */
     default boolean movesLast() { return false; }
     default boolean healsFromPoison() { return false; }
+    /** Damage from being burned. */
+    default boolean halvesBurns() { return false; }
+    /** Its item does nothing. */
+    default boolean disablesItem() { return false; }
+    /** Its types do not make it immune to anything. */
+    default boolean liftsImmunities() { return false; }
+    /** It can always switch out. */
+    default boolean escapes() { return false; }
+    /** Turns that the weather, screens and trapping moves it makes last longer. */
+    default int extraWeatherTurns(Weather weather) { return 0; }
+    default int extraScreenTurns() { return 0; }
+    default int extraTrapTurns() { return 0; }
+    /** Trapping moves take 1/16 of max HP every turn, or this part. */
+    default int trapDivisor() { return 16; }
+    default int drainPercent() { return 100; }
+    /** Whoever infatuates it falls in love too. */
+    default boolean sharesLove() { return false; }
+    /** An item that is gone once it did its job: surviving a hit, or skipping the first turn of a two-turn move. */
+    default boolean worksOnce() { return false; }
+    default boolean skipsCharge() { return false; }
     /** The opponent does not eat berries. */
     default boolean spoilsBerries() { return false; }
     /** Berries that wait for a quarter of its HP work at half already. */
@@ -119,6 +139,8 @@ interface BattleHooks {
     default void onKnockout(HookContext ctx) { }
     /** Once after each move that took HP from the owner and left it standing. */
     default void onHit(HookContext ctx, Move move) { }
+    /** When the opponent's attack is over, if it took HP from the owner and left it standing. The only place where either may leave. */
+    default void afterHit(HookContext ctx) { }
     /** The opponent gave the owner a status condition. */
     default void onAfflicted(HookContext ctx, StatusCondition status) { }
     default void onDamageDealt(HookContext ctx, int dealt) { }

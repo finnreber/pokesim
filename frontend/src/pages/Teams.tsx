@@ -32,7 +32,7 @@ export function Teams() {
   )
 }
 
-const ITEM_GROUPS = { BERRY: 'Berries', TYPE_BOOST: 'Stronger attacks of one type', OTHER: 'Other items' }
+const ITEM_GROUPS = { BERRY: 'Berries', TYPE_BOOST: 'Stronger attacks of one type', GEM: 'One attack 50% stronger, once', OTHER: 'Other items' }
 
 type Draft = { species: Species; ability: string; item: string; learnset: Move[]; moveIds: number[] }
 
@@ -43,9 +43,12 @@ const starterMoves = (learnset: Move[]) => {
   return [...varied, ...strongest.filter((m) => !varied.includes(m))].slice(0, 4).map((m) => m.id)
 }
 
+/** Giratina is only in its Origin Forme with this item. */
+const ownItem = (s: Species) => (s.name === 'giratina-origin' ? 'GRISEOUS_ORB' : 'NONE')
+
 const newDraft = async (species: Species): Promise<Draft> => {
   const learnset = await api<Move[]>(`/species/${species.dexNumber}/moves`)
-  return { species, ability: species.abilities[0].name, item: 'NONE', learnset, moveIds: starterMoves(learnset) }
+  return { species, ability: species.abilities[0].name, item: ownItem(species), learnset, moveIds: starterMoves(learnset) }
 }
 
 export function TeamEditor({ id }: { id: string | null }) {
@@ -89,7 +92,10 @@ export function TeamEditor({ id }: { id: string | null }) {
     const shuffled = [...dex.data!].map((s) => [Math.random(), s] as const).sort((a, b) => a[0] - b[0]).map(([, s]) => s)
     const berries = items.data?.filter((i) => i.kind === 'BERRY') ?? []   // useful to any Pokemon
     const berry = () => berries[Math.floor(Math.random() * berries.length)]?.name ?? 'NONE'
-    setMembers(await Promise.all(shuffled.slice(0, 6).map(async (s) => ({ ...(await newDraft(s)), item: berry() }))))
+    setMembers(await Promise.all(shuffled.slice(0, 6).map(async (s) => {
+      const draft = await newDraft(s)
+      return draft.item === 'NONE' ? { ...draft, item: berry() } : draft
+    })))
     setName((n) => n || 'Random team')
   })
   const save = (e: FormEvent) => {

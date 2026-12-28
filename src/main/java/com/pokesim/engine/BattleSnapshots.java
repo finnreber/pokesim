@@ -21,11 +21,11 @@ public final class BattleSnapshots {
 
     private static PokemonSnapshot capture(BattlePokemon p) {
         List<MoveState> moves = p.moves().stream().map(MoveState::of).toList();
-        return new PokemonSnapshot(p.species().dexNumber(), p.name(), p.species().types(), p.species().baseStats(), p.level(),
+        return new PokemonSnapshot(p.species().dexNumber(), p.species().name(), p.species().types(), p.species().baseStats(), p.level(),
                 p.stats(), moves, p.currentHp(), p.status(), p.sleepTurns(), p.toxicCounter(), p.stages(),
                 p.confusionTurns(), p.ownAbility(), p.ability(), p.hasEntered(), p.isFired(), p.item(),
                 p.committedMove(), p.isRecharging(), p.choiceMove(), p.conditions(), p.sleepLength(),
-                p.gender(), p.species().weight(), p.usedItem(), p.ownForm());
+                p.gender(), p.species().weight(), p.usedItem(), p.ownForm(), p.species().evolves(), p.disguise());
     }
 
     public static Battle restore(BattleSnapshot snapshot) {
@@ -45,11 +45,11 @@ public final class BattleSnapshots {
     }
 
     private static BattlePokemon restore(PokemonSnapshot s) {
-        Species species = new Species(s.dexNumber(), s.name(), s.types(), s.baseStats(), s.weight());
+        Species species = new Species(s.dexNumber(), s.name(), s.types(), s.baseStats(), s.weight(), s.evolves());
         List<MoveSlot> moves = s.moves().stream().map(MoveState::toSlot).toList();
         OwnForm own = s.ownForm() != null ? s.ownForm()
                 : new OwnForm(s.dexNumber(), s.types(), s.baseStats(), s.weight(), s.stats(), s.moves());
-        BattlePokemon pokemon = new BattlePokemon(new Species(own.dexNumber(), s.name(), own.types(), own.baseStats(), own.weight()), s.level(),
+        BattlePokemon pokemon = new BattlePokemon(new Species(own.dexNumber(), s.name(), own.types(), own.baseStats(), own.weight(), s.evolves()), s.level(),
                 own.stats(), own.moves().stream().map(MoveState::toMove).toList(), s.ownAbility(), s.item(), s.gender());
         for (int i = 0; i < own.moves().size(); i++) pokemon.moves().get(i).setPp(own.moves().get(i).pp());
         if (s.ownForm() != null) pokemon.takeForm(species, s.stats(), moves);
@@ -58,6 +58,7 @@ public final class BattleSnapshots {
                 s.ability(), s.entered(), s.fired());
         pokemon.restoreChoices(s.committedMove(), s.recharging(), s.choiceMove());
         pokemon.setConditions(s.conditions());
+        pokemon.setDisguise(s.disguise());
         return pokemon;
     }
 }

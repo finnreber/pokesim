@@ -30,7 +30,7 @@ TOOLS_DIR = Path(__file__).resolve().parent
 ROOT = TOOLS_DIR.parent
 CACHE_DIR = TOOLS_DIR / ".cache"
 MIGRATIONS = ROOT / "src/main/resources/db/migration"
-DEFAULT_OUT = MIGRATIONS / "V20__seed_older_moves.sql"
+DEFAULT_OUT = MIGRATIONS / "V22__seed_sinnoh_and_unova.sql"
 DEFAULT_REPORT = TOOLS_DIR / "seed_report.txt"
 
 GENERATIONS = {"generation-i": 1, "generation-ii": 2, "generation-iii": 3, "generation-iv": 4,
@@ -50,7 +50,7 @@ VERSION_GROUPS = ["red-blue", "yellow", "gold-silver", "crystal", "ruby-sapphire
 LEARN_GROUPS = {"ruby-sapphire", "emerald", "firered-leafgreen", "diamond-pearl", "platinum", "heartgold-soulsilver",
                 "black-white", "black-2-white-2"}
 LEARNSET = "gen-5"         # what the database calls that union
-LAST_MOVE_GENERATION = 3   # moves of later generations come with their Pokemon
+LAST_MOVE_GENERATION = 5
 
 # PokeAPI move "meta.category" values that need no special mechanic. Every other move has to be in SPECIAL_MOVES or WEATHER_MOVES.
 INCLUDED_CATEGORIES = {"damage", "ailment", "damage-ailment", "damage-lower", "damage-raise", "net-good-stats", "swagger",
@@ -70,10 +70,12 @@ STAGE_NAMES = {"attack": "ATTACK", "defense": "DEFENSE", "special-attack": "SP_A
 
 # PokeAPI has no history for secondary effects, so these are the Gen 5 values where they differ from today's.
 GEN5_STAT_CHANGES = {"string-shot": [("SPEED", -1)], "sweet-scent": [("EVASION", -1)], "rapid-spin": [], "skull-bash": [("DEFENSE", 1)]}
+GEN5_CONFUSION = {"chatter": 31}   # a loud recording
 GEN5_AILMENTS = {"poison-fang": ("BADLY_POISONED", 30), "secret-power": ("PARALYSIS", 30)}   # the latter as in a building
 CHARGE_MOVES = {"solar-beam": "IN_PLACE", "sky-attack": "IN_PLACE", "razor-wind": "IN_PLACE", "skull-bash": "IN_PLACE",
-                "fly": "IN_THE_AIR", "bounce": "IN_THE_AIR", "dig": "UNDERGROUND", "dive": "UNDERWATER"}
-RECHARGE_MOVES = {"hyper-beam", "blast-burn", "frenzy-plant", "hydro-cannon"}
+                "fly": "IN_THE_AIR", "bounce": "IN_THE_AIR", "dig": "UNDERGROUND", "dive": "UNDERWATER",
+                "shadow-force": "VANISHED", "sky-drop": "IN_THE_AIR", "freeze-shock": "IN_PLACE", "ice-burn": "IN_PLACE"}
+RECHARGE_MOVES = {"hyper-beam", "blast-burn", "frenzy-plant", "hydro-cannon", "giga-impact", "rock-wrecker", "roar-of-time"}
 WEATHER_MOVES = {"rain-dance": "RAIN", "sunny-day": "SUN", "sandstorm": "SANDSTORM", "hail": "HAIL"}
 SPECIAL_MOVES = {"protect": "PROTECT", "detect": "PROTECT", "endure": "ENDURE", "substitute": "SUBSTITUTE", "leech-seed": "LEECH_SEED",
                  "mean-look": "PREVENT_ESCAPE", "block": "PREVENT_ESCAPE", "spider-web": "PREVENT_ESCAPE", "rapid-spin": "FREE_USER",
@@ -105,16 +107,50 @@ SPECIAL_MOVES = {"protect": "PROTECT", "detect": "PROTECT", "endure": "ENDURE", 
                  "mud-sport": "MUD_SPORT", "water-sport": "WATER_SPORT", "recycle": "RECYCLE", "conversion": "CONVERSION",
                  "conversion-2": "CONVERSION_2", "camouflage": "CAMOUFLAGE", "haze": "HAZE", "psych-up": "PSYCH_UP",
                  "pain-split": "PAIN_SPLIT", "role-play": "ROLE_PLAY", "skill-swap": "SKILL_SWAP", "trick": "TRICK",
-                 "follow-me": "NEEDS_PARTNER", "helping-hand": "NEEDS_PARTNER", "splash": "NOTHING", "teleport": "NOTHING"}
+                 "follow-me": "NEEDS_PARTNER", "helping-hand": "NEEDS_PARTNER", "splash": "NOTHING", "teleport": "NOTHING",
+                 # Sinnoh and Unova
+                 "acrobatics": "ACROBATICS", "assurance": "ASSURANCE", "avalanche": "REVENGE", "brine": "BRINE",
+                 "crush-grip": "WRING_OUT", "wring-out": "WRING_OUT", "echoed-voice": "ECHOED_VOICE",
+                 "electro-ball": "ELECTRO_BALL", "gyro-ball": "GYRO_BALL", "heat-crash": "HEAVY_SLAM",
+                 "heavy-slam": "HEAVY_SLAM", "grass-knot": "LOW_KICK", "hex": "HEX", "venoshock": "VENOSHOCK",
+                 "wake-up-slap": "WAKE_UP_SLAP", "payback": "PAYBACK", "punishment": "PUNISHMENT",
+                 "stored-power": "STORED_POWER", "retaliate": "RETALIATE", "trump-card": "TRUMP_CARD", "fusion-bolt": "FUSION",
+                 "fusion-flare": "FUSION", "foul-play": "FOUL_PLAY", "chip-away": "IGNORE_STAGES",
+                 "sacred-sword": "IGNORE_STAGES", "psyshock": "PHYSICAL_DEFENSE", "psystrike": "PHYSICAL_DEFENSE",
+                 "secret-sword": "PHYSICAL_DEFENSE", "judgment": "ITEM_TYPE", "techno-blast": "ITEM_TYPE", "fling": "FLING",
+                 "natural-gift": "NATURAL_GIFT", "final-gambit": "FINAL_GAMBIT", "last-resort": "LAST_RESORT",
+                 "sucker-punch": "SUCKER_PUNCH", "synchronoise": "SHARED_TYPE", "clear-smog": "CLEAR_STAGES",
+                 "circle-throw": "DRAG_OUT", "dragon-tail": "DRAG_OUT", "u-turn": "SWITCH_OUT", "volt-switch": "SWITCH_OUT",
+                 "bug-bite": "EAT_BERRY", "pluck": "EAT_BERRY", "incinerate": "BURN_BERRY", "feint": "BREAK_PROTECT",
+                 "shadow-force": "BREAK_PROTECT", "smack-down": "SMACK_DOWN", "relic-song": "RELIC_SONG",
+                 "sky-drop": "SKY_DROP", "copycat": "COPYCAT", "me-first": "ME_FIRST", "toxic-spikes": "TOXIC_SPIKES",
+                 "stealth-rock": "STEALTH_ROCK", "captivate": "CAPTIVATE", "embargo": "EMBARGO", "heal-block": "HEAL_BLOCK",
+                 "gastro-acid": "GASTRO_ACID", "worry-seed": "WORRY_SEED", "simple-beam": "SIMPLE_BEAM",
+                 "entrainment": "ENTRAINMENT", "soak": "SOAK", "telekinesis": "TELEKINESIS", "miracle-eye": "MIRACLE_EYE",
+                 "defog": "DEFOG", "psycho-shift": "PSYCHO_SHIFT", "trick-room": "TRICK_ROOM", "gravity": "GRAVITY",
+                 "magic-room": "MAGIC_ROOM", "wonder-room": "WONDER_ROOM", "quick-guard": "QUICK_GUARD",
+                 "wide-guard": "WIDE_GUARD", "tailwind": "TAILWIND", "lucky-chant": "LUCKY_CHANT", "aqua-ring": "AQUA_RING",
+                 "magnet-rise": "MAGNET_RISE", "autotomize": "AUTOTOMIZE", "roost": "ROOST", "acupressure": "ACUPRESSURE",
+                 "power-trick": "POWER_TRICK", "healing-wish": "HEALING_WISH", "lunar-dance": "LUNAR_DANCE", "bestow": "BESTOW",
+                 "reflect-type": "REFLECT_TYPE", "heal-pulse": "HEAL_PULSE", "guard-split": "GUARD_SPLIT",
+                 "power-split": "POWER_SPLIT", "guard-swap": "GUARD_SWAP", "power-swap": "POWER_SWAP",
+                 "heart-swap": "HEART_SWAP", "metal-burst": "METAL_BURST", "switcheroo": "TRICK", "after-you": "NEEDS_PARTNER",
+                 "ally-switch": "NEEDS_PARTNER", "rage-powder": "NEEDS_PARTNER", "quash": "NEEDS_PARTNER"}
+# PokeAPI files these under "unique" although stat changes are all they do.
+PLAIN_MOVES = {"shell-smash"}
 # The engine works these out itself, so what PokeAPI says about their stats, healing or hits must not happen twice.
-WHOLLY_SPECIAL = {"memento", "stockpile", "swallow", "triple-kick", "beat-up"}
-NO_POWER_OF_THEIR_OWN = {"counter", "mirror-coat", "bide"}   # it depends on the damage taken
+WHOLLY_SPECIAL = {"memento", "stockpile", "swallow", "triple-kick", "beat-up", "captivate", "heal-pulse"}
+NO_POWER_OF_THEIR_OWN = {"counter", "mirror-coat", "bide", "metal-burst"}   # it depends on the damage taken
 # Hidden Power depends on individual values. All of ours are 31, which makes it Dark with 70 power.
 GEN5_VALUES = {"hidden-power": {"type": "dark", "power": 70}, "luster-purge": {"power": 70},
                "return": {"power": 102}, "frustration": {"power": 102}}   # as strong as friendship can make them
                  # PokeAPI lacks the latter's history
-# Deoxys is the Attack Forme, which PokeAPI keeps under its own number.
-FORMS = {386: (10001, "deoxys")}
+# Forms that play differently and are chosen before the battle. PokeAPI numbers them from 10001 on. Forms that Pokemon take in the
+# middle of a battle are in the engine.
+FORMS = {10001: 386, 10002: 386, 10003: 386, 10004: 413, 10005: 413, 10006: 492, 10007: 487, 10008: 479, 10009: 479, 10010: 479, 10011: 479,
+         10012: 479, 10016: 550, 10019: 641, 10020: 642, 10021: 645, 10022: 646, 10023: 646}
+ONLY_BY_FORM = {10008: "overheat", 10009: "hydro-pump", 10010: "blizzard", 10011: "air-slash", 10012: "leaf-storm"}   # Rotom's appliances teach these
+ONLY_AT_EVENTS = {494: "v-create"}
 LAST_ABILITY = 164   # what the engine knows; ability ids are in order of introduction
 # PokeAPI does not say which moves touch the target. These are the damaging ones that do.
 CONTACT_MOVES = {
@@ -130,6 +166,14 @@ CONTACT_MOVES = {
     "flail", "reversal", "low-kick", "facade", "smelling-salts", "revenge", "pursuit", "fury-cutter", "rollout", "ice-ball", "triple-kick",
     "seismic-toss", "super-fang", "endeavor", "guillotine", "horn-drill", "fake-out", "false-swipe", "focus-punch", "thrash", "petal-dance",
     "outrage", "rage", "bide", "return", "frustration",
+    "acrobatics", "aqua-jet", "aqua-tail", "assurance", "avalanche", "bolt-strike", "brave-bird", "bug-bite", "bullet-punch",
+    "chip-away", "circle-throw", "close-combat", "cross-poison", "crush-grip", "double-hit", "dragon-rush", "dragon-tail", "drain-punch",
+    "drill-run", "dual-chop", "final-gambit", "fire-fang", "flame-charge", "flare-blitz", "force-palm", "foul-play", "gear-grind",
+    "giga-impact", "grass-knot", "gyro-ball", "hammer-arm", "head-charge", "head-smash", "heart-stamp", "heat-crash", "heavy-slam",
+    "horn-leech", "ice-fang", "iron-head", "last-resort", "low-sweep", "night-slash", "payback", "pluck", "poison-jab",
+    "power-whip", "punishment", "razor-shell", "retaliate", "rock-climb", "sacred-sword", "shadow-claw", "shadow-force", "shadow-sneak",
+    "sky-drop", "steamroller", "storm-throw", "sucker-punch", "tail-slap", "thunder-fang", "trump-card", "u-turn", "v-create",
+    "wake-up-slap", "wild-charge", "wood-hammer", "wring-out", "x-scissor", "zen-headbutt",
 }
 STAT_NAMES = {"hp": "hp", "attack": "attack", "defense": "defense", "special-attack": "sp_attack",
               "special-defense": "sp_defense", "speed": "speed"}
@@ -149,6 +193,7 @@ def vg_order(name):
 
 
 def generation_of_dex(dex):
+    dex = FORMS.get(dex, dex)
     for upper, gen in ((151, 1), (251, 2), (386, 3), (493, 4), (649, 5), (721, 6), (809, 7), (905, 8)):
         if dex <= upper:
             return gen
@@ -254,7 +299,7 @@ def build_effects(move):
         if category == "damage-raise" or name == "skull-bash" or (move.get("target") or {}).get("name") in ("user", "user-and-allies"):
             effects["onUser"] = True
     if (meta.get("ailment") or {}).get("name") == "confusion":
-        effects["confusionChance"] = 100 if status else meta.get("ailment_chance") or 100
+        effects["confusionChance"] = GEN5_CONFUSION.get(name) or (100 if status else meta.get("ailment_chance") or 100)
     if meta.get("flinch_chance"):
         effects["flinchChance"] = meta["flinch_chance"]
     if meta.get("crit_rate"):
@@ -291,7 +336,7 @@ def build_move_row(move, version_group, target_gen):
         return None, "engine does not support this mechanic yet (blocklist)", []
     meta = move.get("meta") or {}
     category = (meta.get("category") or {}).get("name", "unknown")
-    if category not in INCLUDED_CATEGORIES and name not in WEATHER_MOVES and name not in SPECIAL_MOVES:
+    if category not in INCLUDED_CATEGORIES and name not in WEATHER_MOVES and name not in SPECIAL_MOVES and name not in PLAIN_MOVES:
         return None, f"category '{category}' not supported", []
     generation = gen_number(move["generation"]["name"])
     if generation > min(target_gen, LAST_MOVE_GENERATION):
@@ -340,7 +385,8 @@ def build_species_row(pokemon, target_gen):
             "secondary_type": types[1] if len(types) > 1 else None,
             "base_hp": stats["hp"], "base_attack": stats["attack"], "base_defense": stats["defense"],
             "base_sp_attack": stats["sp_attack"], "base_sp_defense": stats["sp_defense"],
-            "base_speed": stats["speed"], "abilities": resolve_abilities(pokemon, target_gen), "gender_rate": pokemon["gender_rate"], "weight": pokemon["weight"]}
+            "base_speed": stats["speed"], "abilities": resolve_abilities(pokemon, target_gen), "gender_rate": pokemon["gender_rate"], "weight": pokemon["weight"],
+            "evolves": pokemon["evolves"]}
 
 
 def sql_value(v):
@@ -360,7 +406,7 @@ def insert_statement(table, columns, rows):
 
 
 SPECIES_COLS = ["id", "dex_number", "name", "generation", "primary_type", "secondary_type", "base_hp",
-                "base_attack", "base_defense", "base_sp_attack", "base_sp_defense", "base_speed", "gender_rate", "weight", "abilities"]
+                "base_attack", "base_defense", "base_sp_attack", "base_sp_defense", "base_speed", "gender_rate", "weight", "evolves", "abilities"]
 MOVE_COLS = ["id", "name", "generation", "type", "power", "accuracy", "pp", "priority", "ailment",
              "ailment_chance", "recoil_divisor", "category", "effects"]
 
@@ -403,6 +449,9 @@ def generate_sql(species_rows, move_rows, learn_rows, seeded, generated_on):
     parts = [f"-- GENERATED by tools/generate_seed.py on {generated_on} from PokeAPI. Do not edit by hand.",
              "-- Only what differs from the earlier migrations.", ""]
     parts += updates
+    current = {(r["species_id"], r["move_id"], r["version_group"]) for r in learn_rows}
+    for species_id, move_id, group in sorted(r for r in seeded["learnable"] if r[2] == LEARNSET and r not in current):
+        parts.append(f"DELETE FROM learnable_move WHERE species_id = {species_id} AND move_id = {move_id} AND version_group = {sql_value(group)};")
     for table, columns, rows in (("pokemon_species", SPECIES_COLS, new_species), ("moves", MOVE_COLS, new_moves),
                                  ("learnable_move", ["species_id", "move_id", "version_group"], new_learn)):
         if rows:
@@ -438,16 +487,18 @@ def fetch(path):
 
 def build_dataset(fetch_fn, dex_max, version_group, target_gen):
     pokemon_by_id = {}
-    for dex in range(1, dex_max + 1):
-        form, name = FORMS.get(dex, (dex, None))
-        pokemon_by_id[dex] = fetch_fn(f"pokemon/{form}")
-        if name:
-            pokemon_by_id[dex] |= {"id": dex, "name": name}
-        pokemon_by_id[dex] |= {"gender_rate": fetch_fn(f"pokemon-species/{dex}")["gender_rate"]}
+    kinds = {dex: fetch_fn(f"pokemon-species/{dex}") for dex in range(1, dex_max + 1)}
+    evolved_from = {(k.get("evolves_from_species") or {}).get("name") for k in kinds.values()}
+    for dex in [*range(1, dex_max + 1), *(form for form, of in FORMS.items() if of <= dex_max)]:
+        kind = kinds[FORMS.get(dex, dex)]
+        # A form keeps PokeAPI's name for it. The usual form just has the name of the species: "giratina", not "giratina-altered".
+        pokemon_by_id[dex] = fetch_fn(f"pokemon/{dex}") | {"gender_rate": kind["gender_rate"], "evolves": kind["name"] in evolved_from}
+        if dex not in FORMS:
+            pokemon_by_id[dex] |= {"name": kind["name"]}
         if dex % 25 == 0:
             print(f"  fetched {dex}/{dex_max} species", file=sys.stderr)
 
-    learnsets = {dex: learnable_moves(p) for dex, p in pokemon_by_id.items()}
+    learnsets = {dex: learnable_moves(p) | {extra[dex] for extra in (ONLY_BY_FORM, ONLY_AT_EVENTS) if dex in extra} for dex, p in pokemon_by_id.items()}
     all_move_names = sorted(set().union(*learnsets.values()))
     print(f"  {len(all_move_names)} distinct moves to resolve", file=sys.stderr)
 
@@ -509,7 +560,7 @@ def sanity_warnings(report):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--dex-max", type=int, default=386)
+    parser.add_argument("--dex-max", type=int, default=649)
     parser.add_argument("--version-group", default="black-2-white-2")
     parser.add_argument("--target-gen", type=int, default=5)
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)

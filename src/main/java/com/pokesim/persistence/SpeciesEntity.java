@@ -49,6 +49,9 @@ public class SpeciesEntity {
     /** In tenths of a kilogram. */
     @Column(nullable = false)
     private short weight;
+    /** Whether it still can. */
+    @Column(nullable = false)
+    private boolean evolves;
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(nullable = false)
@@ -62,6 +65,7 @@ public class SpeciesEntity {
     public int getGeneration() { return generation; }
     public PokemonType getPrimaryType() { return primaryType; }
     public PokemonType getSecondaryType() { return secondaryType; }
+    public boolean isEvolves() { return evolves; }
     /** In slot order; never empty. */
     public List<Ability> getAbilities() { return abilities; }
     public int getBaseHp() { return baseHp; }

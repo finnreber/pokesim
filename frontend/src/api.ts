@@ -1,6 +1,6 @@
 export type Side = 'P1' | 'P2'
 export type Ability = { name: string; description: string }
-export type Item = Ability & { kind: 'BERRY' | 'TYPE_BOOST' | 'OTHER' }
+export type Item = Ability & { kind: 'BERRY' | 'TYPE_BOOST' | 'GEM' | 'OTHER' }
 export type Species = { dexNumber: number; name: string; types: string[]; abilities: Ability[] }
 export type BaseStats = { hp: number; attack: number; defense: number; spAttack: number; spDefense: number; speed: number }
 export type SpeciesDetail = Species & { baseStats: BaseStats }
@@ -16,14 +16,17 @@ export type Pokemon = {
   dexNumber: number; species: string; types: string[]; gender: 'MALE' | 'FEMALE' | 'NONE'; level: number; currentHp: number; maxHp: number
   status: string; fainted: boolean; stages: Record<string, number>; confused: boolean; ability: Ability
   item: Item | null; hidden: boolean; conditions: Condition[]
-  /** What it looked like before Transform, only while events are being shown. */
-  own?: Pick<Pokemon, 'dexNumber' | 'types' | 'ability'>
+  /** What it is behind Transform, Illusion or another form, only while events are being shown. */
+  own?: Pick<Pokemon, 'species' | 'gender' | 'dexNumber' | 'types' | 'ability'>
   moves: { name: string; type: string; category: string | null; power: number; pp: number; maxPp: number; description: string }[] | null
 }
 export type Condition = 'SUBSTITUTE' | 'SEEDED' | 'TRAPPED' | Mark
 export type Mark = 'INFATUATED' | 'TAUNTED' | 'ENCORED' | 'DISABLED' | 'TORMENTED' | 'DROWSY' | 'CURSED' | 'NIGHTMARE' | 'PERISHING' | 'INGRAINED' | 'FOCUSED' | 'IDENTIFIED'
+  | 'EMBARGOED' | 'HEAL_BLOCKED' | 'AQUA_RING' | 'LEVITATING' | 'TELEKINESIS' | 'GROUNDED' | 'MIRACLE_EYE'
 /** On one player's half of the field, whoever stands there. */
-export type SideEffect = 'REFLECT' | 'LIGHT_SCREEN' | 'SAFEGUARD' | 'MIST' | 'SPIKES'
+export type SideEffect = 'REFLECT' | 'LIGHT_SCREEN' | 'SAFEGUARD' | 'MIST' | 'SPIKES' | 'TOXIC_SPIKES' | 'STEALTH_ROCK' | 'TAILWIND' | 'LUCKY_CHANT' | FieldEffect
+/** These cover both halves. */
+export type FieldEffect = 'TRICK_ROOM' | 'GRAVITY' | 'MAGIC_ROOM' | 'WONDER_ROOM'
 export type Weather = 'NONE' | 'RAIN' | 'SUN' | 'SANDSTORM' | 'HAIL'
 export type SideView = { username: string; activeIndex: number; effects: SideEffect[]; team: Pokemon[] }
 export type Battle = {

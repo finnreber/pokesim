@@ -150,12 +150,19 @@ class DexApiIntegrationTest extends IntegrationTestBase {
     @Test @DisplayName("Smeargle can pick any move, Ditto only Transform, and hidden abilities can be chosen")
     void copycats() throws Exception {
         mvc.perform(get("/api/v1/species/235/moves"))
-                .andExpect(jsonPath("$.length()").value(351))
+                .andExpect(jsonPath("$.length()").value(555))
                 .andExpect(jsonPath("$[?(@.name == 'spore')]").isNotEmpty());
         mvc.perform(get("/api/v1/species/132/moves"))
                 .andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].name").value("transform"));
         mvc.perform(get("/api/v1/species/132")).andExpect(jsonPath("$.abilities[1].name").value("IMPOSTER"));
+    }
+
+    @Test @DisplayName("forms are Pokemon of their own: Rotom's washing machine knows Hydro Pump, plain Rotom does not")
+    void forms() throws Exception {
+        mvc.perform(get("/api/v1/species/10009")).andExpect(jsonPath("$.name").value("rotom-wash")).andExpect(jsonPath("$.types[1]").value("WATER"));
+        mvc.perform(get("/api/v1/species/10009/moves")).andExpect(jsonPath("$[?(@.name == 'hydro-pump')]").isNotEmpty());
+        mvc.perform(get("/api/v1/species/479/moves")).andExpect(jsonPath("$[?(@.name == 'hydro-pump')]").isEmpty());
     }
 
     @Test @DisplayName("health endpoint is up")
@@ -181,8 +188,10 @@ class DexApiIntegrationTest extends IntegrationTestBase {
                 .andExpect(jsonPath("$.abilities[0].name").value("LEVITATE"))
                 .andExpect(jsonPath("$.abilities[0].description").isNotEmpty());
         mvc.perform(get("/api/v1/species/25")).andExpect(jsonPath("$.abilities[1].name").value("LIGHTNING_ROD"));   // the hidden one
-        for (int dex = 1; dex <= 386; dex++) {
-            mvc.perform(get("/api/v1/species/" + dex)).andExpect(status().isOk()).andExpect(jsonPath("$.abilities[0].name").isNotEmpty());
+        // One request per hundred; a wrong ability or type name in the database would make the page fail.
+        for (int page = 0; page < 7; page++) {
+            mvc.perform(get("/api/v1/species?size=100&page=" + page)).andExpect(status().isOk()).andExpect(jsonPath("$.totalItems").value(667))
+                    .andExpect(jsonPath("$.items[?(@.abilities.length() == 0)]").isEmpty());
         }
     }
 }

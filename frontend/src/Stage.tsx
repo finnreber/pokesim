@@ -64,7 +64,7 @@ function Plate({ p, name, showHp, effects }: { p: Pokemon; name: string; showHp:
         <span>{p.types.map((t) => <TypeTag key={t} type={t} />)}</span>
         {p.status !== 'NONE' && <span className="status">{statusName(p.status)}</span>}
         {p.confused && <span className="status">confused</span>}
-        {p.conditions.map((c) => <span key={c} className="status">{c.toLowerCase()}</span>)}
+        {p.conditions.map((c) => <span key={c} className="status">{pretty(c).toLowerCase()}</span>)}
         <span className="num">{showHp ? `${p.currentHp} / ${p.maxHp}` : `${percent}%`}</span>
       </div>
       {effects.length > 0 && <div className="plate-item">{effects.map(pretty).join(', ')}</div>}
@@ -146,7 +146,7 @@ function useEffects(current: Current | null, field: Field, near: Side, silent: b
       case 'PROTECTED': case 'SUBSTITUTE_MADE': case 'SIDE_MARKED': sound('guard'); fx?.shield(here); break
       case 'MISSED': case 'NO_EFFECT': case 'FAILED': sound('miss'); break
       case 'FAINTED': sound('faint'); break
-      case 'SWITCH': case 'TRANSFORMED': sound('enter'); fx?.enter(p.types[0], here); break
+      case 'SWITCH': case 'TRANSFORMED': case 'FORM_CHANGED': sound('enter'); fx?.enter(p.types[0], here); break
       case 'ABILITY': case 'ITEM': sound('select'); break
     }
   }, [current])
@@ -181,7 +181,7 @@ export function Stage({ field, near, nearName, farName, current, message, note, 
     return (
       <div className={`half ${back ? 'near' : 'far'}`} style={typeColor(p.types[0])}>
         <div key={`${active}`} className="mon" data-act={mine ? act(mine) : undefined} data-hit={hit || undefined} data-fainted={p.fainted || undefined} data-hidden={p.hidden || undefined}>
-          <Sprite dex={p.dexNumber} name={p.species} back={back} />
+          <Sprite dex={p.dexNumber} name={p.species} back={back} type={p.types[0]} />
           {number && <b key={mine.id} className="pop" data-good={mine.type === 'HEALED' || undefined} aria-hidden="true">{number}</b>}
           {mine && callout(mine) && <b key={`c${mine.id}`} className="callout" data-kind={mine.type} aria-hidden="true">{callout(mine)}</b>}
         </div>

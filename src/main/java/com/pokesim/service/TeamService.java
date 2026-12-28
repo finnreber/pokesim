@@ -110,6 +110,9 @@ public class TeamService {
             if (member.ability() != null && !s.getAbilities().contains(member.ability())) {
                 errors.add(where + ": " + s.getName() + " cannot have the ability " + member.ability().label() + " in this game");
             }
+            if (s.getName().startsWith("giratina") && s.getName().equals("giratina-origin") != (member.item() == Item.GRISEOUS_ORB)) {
+                errors.add(where + ": Giratina is in its Origin Forme exactly when it holds the Griseous Orb");
+            }
             Set<Integer> learnable = moves.findLearnable(s.getId(), DexService.VERSION_GROUP).stream()
                     .map(MoveEntity::getId).collect(Collectors.toSet());
             Set<Integer> seen = new HashSet<>();

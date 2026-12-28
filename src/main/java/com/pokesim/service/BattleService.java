@@ -390,7 +390,7 @@ public class BattleService {
         List<BattlePokemon> party = new ArrayList<>();
         for (TeamMemberEntity member : team.getMembers()) {
             List<Move> memberMoves = member.getMoveIds().stream().map(mid -> byId.get(mid).toEngine()).toList();
-            party.add(BattlePokemon.create(EngineMapper.species(member.getSpecies()), Ruleset.LEVEL, memberMoves,
+            party.add(BattlePokemon.create(EngineMapper.species(member.getSpecies(), member.getItem()), Ruleset.LEVEL, memberMoves,
                     member.getAbility(), member.getItem(), EngineMapper.gender(member.getSpecies(), SEEDS), rules));
         }
         return new BattleSide(id, party);

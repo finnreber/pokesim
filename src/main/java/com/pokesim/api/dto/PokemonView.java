@@ -1,6 +1,7 @@
 package com.pokesim.api.dto;
 
 import com.pokesim.engine.Conditions;
+import com.pokesim.engine.Disguise;
 import com.pokesim.engine.Gender;
 import com.pokesim.engine.Item;
 import com.pokesim.engine.Mark;
@@ -23,6 +24,13 @@ public record PokemonView(int dexNumber, String species, List<String> types, Gen
                           boolean fainted, Map<Stat, Integer> stages, boolean confused, AbilityView ability,
                           ItemView item, boolean hidden, List<String> conditions, List<MoveView> moves) {
     public static PokemonView of(PokemonSnapshot p, boolean own) {
+        PokemonView real = real(p, own);
+        Disguise d = own ? null : p.disguise();
+        return d == null ? real : new PokemonView(d.dexNumber(), d.name(), d.types().stream().map(Enum::name).toList(), d.gender(), real.level, real.currentHp,
+                real.maxHp, real.status, real.fainted, real.stages, real.confused, AbilityView.of(d.ability()), real.item, real.hidden, real.conditions, real.moves);
+    }
+
+    private static PokemonView real(PokemonSnapshot p, boolean own) {
         return new PokemonView(p.dexNumber(), p.name(), types(p).stream().map(Enum::name).toList(), p.gender(), p.level(), p.currentHp(),
                 p.stats().hp(), p.status().name(), p.currentHp() <= 0, p.stages(), p.confusionTurns() > 0, AbilityView.of(p.ability()),
                 own ? ItemView.of(p.item()) : null, p.outOfReach(), conditions(p.conditions()),
@@ -34,7 +42,7 @@ public record PokemonView(int dexNumber, String species, List<String> types, Gen
         OwnForm own = p.ownForm() != null ? p.ownForm() : new OwnForm(p.dexNumber(), p.types(), p.baseStats(), p.weight(), p.stats(), p.moves());
         return of(new PokemonSnapshot(own.dexNumber(), p.name(), own.types(), own.baseStats(), p.level(), own.stats(), own.moves(), own.stats().hp(),
                 StatusCondition.NONE, 0, 0, Map.of(), 0, p.ownAbility(), p.ownAbility(), false, false, Item.NONE, null, false, null, Conditions.NONE, 0,
-                p.gender(), own.weight(), Item.NONE, null), false);
+                p.gender(), own.weight(), Item.NONE, null, p.evolves(), null), false);
     }
 
     private static List<PokemonType> types(PokemonSnapshot p) {

@@ -28,7 +28,7 @@ public enum Ability implements BattleHooks {
     WHITE_SMOKE("Opponents cannot lower its stats.") { @Override public boolean blocksStatDrop(Stat s) { return true; } },
     MAGMA_ARMOR("Cannot be frozen.") { @Override public boolean blocks(StatusCondition s) { return s == StatusCondition.FREEZE; } },
     MARVEL_SCALE("Defense is 50% higher while it has a status condition.") {
-        @Override public int defensePercent(BattlePokemon self, MoveCategory c) {
+        @Override public int defensePercent(BattlePokemon self, MoveCategory c, Weather w) {
             return c == MoveCategory.PHYSICAL && self.status() != StatusCondition.NONE ? 150 : 100;
         }
     },
@@ -95,12 +95,12 @@ public enum Ability implements BattleHooks {
         }
         @Override public boolean ignoresBurnPenalty() { return true; }
     },
-    COMPOUND_EYES("Its moves are 30% more accurate.") { @Override public int accuracyPercent(MoveCategory c) { return 130; } },
+    COMPOUND_EYES("Its moves are 30% more accurate.") { @Override public int accuracyPercent(BattlePokemon foe, MoveCategory c) { return 130; } },
     HUGE_POWER("Doubles its Attack.") { @Override public int attackPercent(BattlePokemon self, MoveCategory c, Weather w) { return c == MoveCategory.PHYSICAL ? 200 : 100; } },
     PURE_POWER("Doubles its Attack.") { @Override public int attackPercent(BattlePokemon self, MoveCategory c, Weather w) { return c == MoveCategory.PHYSICAL ? 200 : 100; } },
     HUSTLE("Physical attacks are 50% stronger but 20% less accurate.") {
         @Override public int attackPercent(BattlePokemon self, MoveCategory c, Weather w) { return c == MoveCategory.PHYSICAL ? 150 : 100; }
-        @Override public int accuracyPercent(MoveCategory c) { return c == MoveCategory.PHYSICAL ? 80 : 100; }
+        @Override public int accuracyPercent(BattlePokemon foe, MoveCategory c) { return c == MoveCategory.PHYSICAL ? 80 : 100; }
     },
     SERENE_GRACE("The extra effects of its attacks happen twice as often.") { @Override public int secondaryChancePercent() { return 200; } },
 
@@ -176,7 +176,7 @@ public enum Ability implements BattleHooks {
     PRESSURE("Moves used against it cost 2 PP.") { @Override public int foePpCost() { return 2; } },
     SHADOW_TAG("Opponents cannot switch out.") { @Override public boolean traps(BattlePokemon foe) { return true; } },
     ARENA_TRAP("Opponents on the ground cannot switch out.") {
-        @Override public boolean traps(BattlePokemon foe) { return !foe.types().contains(PokemonType.FLYING) && foe.ability() != LEVITATE; }
+        @Override public boolean traps(BattlePokemon foe) { return foe.isGrounded(); }
     },
     MAGNET_PULL("Steel-type opponents cannot switch out.") {
         @Override public boolean traps(BattlePokemon foe) { return foe.types().contains(PokemonType.STEEL); }
@@ -258,13 +258,13 @@ public enum Ability implements BattleHooks {
     },
     MAGIC_GUARD("Only attacks hurt it.") { @Override public boolean blocksIndirectDamage() { return true; } },
     FILTER("Super effective attacks do 25% less damage.") {
-        @Override public int damageTakenPercent(BattlePokemon self, double effectiveness) { return effectiveness > 1 ? 75 : 100; }
+        @Override public int damageTakenPercent(BattlePokemon self, Move m, double effectiveness) { return effectiveness > 1 ? 75 : 100; }
     },
     SOLID_ROCK("Super effective attacks do 25% less damage.") {
-        @Override public int damageTakenPercent(BattlePokemon self, double effectiveness) { return effectiveness > 1 ? 75 : 100; }
+        @Override public int damageTakenPercent(BattlePokemon self, Move m, double effectiveness) { return effectiveness > 1 ? 75 : 100; }
     },
     MULTISCALE("Takes half the damage while its HP is full.") {
-        @Override public int damageTakenPercent(BattlePokemon self, double effectiveness) { return self.currentHp() == self.maxHp() ? 50 : 100; }
+        @Override public int damageTakenPercent(BattlePokemon self, Move m, double effectiveness) { return self.currentHp() == self.maxHp() ? 50 : 100; }
     },
     HEAVY_METAL("Weighs twice as much.") { @Override public int weightPercent() { return 200; } },
     LIGHT_METAL("Weighs half as much.") { @Override public int weightPercent() { return 50; } },
@@ -315,7 +315,7 @@ public enum Ability implements BattleHooks {
         @Override public int damagePercent(double effectiveness, boolean crit) { return effectiveness < 1 ? 200 : 100; }
     },
     SNIPER("Its critical hits are 50% stronger.") { @Override public int damagePercent(double effectiveness, boolean crit) { return crit ? 150 : 100; } },
-    SUPER_LUCK("Lands critical hits more often.") { @Override public int critStage() { return 1; } },
+    SUPER_LUCK("Lands critical hits more often.") { @Override public int critStage(BattlePokemon self) { return 1; } },
     SKILL_LINK("Moves that hit 2 to 5 times always hit 5 times.") { @Override public boolean alwaysHitsMostTimes() { return true; } },
     SCRAPPY("Its Normal and Fighting moves hit Ghost types.") { @Override public boolean hitsGhosts() { return true; } },
     NORMALIZE("All its moves are Normal type.") { @Override public PokemonType moveType() { return PokemonType.NORMAL; } },
@@ -452,14 +452,86 @@ public enum Ability implements BattleHooks {
         }
     },
 
+    // ---------------------------------------------------------------- first seen in Sinnoh and Unova
+    HEATPROOF("Halves Fire attacks against it, and burns.") {
+        @Override public int foeAttackPercent(Move m) { return m.type() == PokemonType.FIRE ? 50 : 100; }
+        @Override public boolean halvesBurns() { return true; }
+    },
+    MOTOR_DRIVE("Unaffected by Electric moves, which raise its Speed.") {
+        @Override public boolean immuneTo(Move m) { return m.type() == PokemonType.ELECTRIC; }
+        @Override public void onImmune(HookContext ctx, Move m) { gain(ctx, Stat.SPEED); }
+    },
+    SNOW_WARNING("Makes it hail when it enters battle.") { @Override public void onEnter(HookContext ctx) { ctx.startWeather(Weather.HAIL); } },
+    FLOWER_GIFT("Attack and Sp. Def are 50% higher in harsh sunlight.") {
+        @Override public int attackPercent(BattlePokemon self, MoveCategory c, Weather w) { return c == MoveCategory.PHYSICAL && w == Weather.SUN ? 150 : 100; }
+        @Override public int defensePercent(BattlePokemon self, MoveCategory c, Weather w) { return c == MoveCategory.SPECIAL && w == Weather.SUN ? 150 : 100; }
+    },
+    FLARE_BOOST("Special attacks are 50% stronger while it is burned.") {
+        @Override public int attackPercent(BattlePokemon self, MoveCategory c, Weather w) {
+            return c == MoveCategory.SPECIAL && self.status() == StatusCondition.BURN ? 150 : 100;
+        }
+    },
+    DEFEATIST("Attack and Sp. Atk are halved at half its HP or less.") {
+        @Override public int attackPercent(BattlePokemon self, MoveCategory c, Weather w) { return self.currentHp() * 2 <= self.maxHp() ? 50 : 100; }
+    },
+    SLOW_START("Attack and Speed are halved for its first 5 turns in battle.") {
+        @Override public void onEnter(HookContext ctx) {
+            ctx.announce();
+            ctx.self().setMark(Mark.SLOW_START, 5);
+        }
+        @Override public int attackPercent(BattlePokemon self, MoveCategory c, Weather w) { return c == MoveCategory.PHYSICAL && self.has(Mark.SLOW_START) ? 50 : 100; }
+        @Override public int speedPercent(BattlePokemon self, Weather w) { return self.has(Mark.SLOW_START) ? 50 : 100; }
+    },
+    VICTORY_STAR("Its moves are 10% more accurate.") { @Override public int accuracyPercent(BattlePokemon foe, MoveCategory c) { return 110; } },
+    TURBOBLAZE("Its moves ignore abilities that would get in the way.") {
+        @Override public void onEnter(HookContext ctx) { ctx.announce(); }
+        @Override public boolean ignoresAbilities() { return true; }
+    },
+    TERAVOLT("Its moves ignore abilities that would get in the way.") {
+        @Override public void onEnter(HookContext ctx) { ctx.announce(); }
+        @Override public boolean ignoresAbilities() { return true; }
+    },
+    KLUTZ("Its held item does nothing.") { @Override public boolean disablesItem() { return true; } },
+    IRON_BARBS("Touching it hurts.") {
+        @Override public void onContact(HookContext ctx) {
+            ctx.announce();
+            ctx.hurtFoe(Math.max(1, ctx.foe().maxHp() / 8));
+        }
+    },
+    MUMMY("Whoever touches it gets this ability.") {
+        @Override public void onContact(HookContext ctx) {
+            if (ctx.foe().isFainted() || ctx.foe().trueAbility() == MUMMY || !ctx.foe().trueAbility().canBeReplaced()) return;
+            ctx.announce();
+            ctx.changeFoeAbility(MUMMY);
+        }
+    },
+    BAD_DREAMS("A sleeping opponent loses 1/8 of its HP every turn.") {
+        @Override public void onTurnEnd(HookContext ctx) {
+            if (ctx.foe().isFainted() || ctx.foe().status() != StatusCondition.SLEEP) return;
+            ctx.announce();
+            ctx.hurtFoe(Math.max(1, ctx.foe().maxHp() / 8));
+        }
+    },
+    ZEN_MODE("Darmanitan changes form at half its HP or less.") {
+        @Override public void onTurnEnd(HookContext ctx) {
+            boolean calm = ctx.self().currentHp() * 2 <= ctx.self().maxHp(), changed = ctx.self().species().dexNumber() == Form.ZEN.dexNumber;
+            if (calm == changed || !ctx.self().species().name().equals(Form.ZEN.of)) return;
+            ctx.announce();
+            ctx.changeForm(calm ? Form.ZEN : null);
+        }
+    },
+    MULTITYPE("Its type is that of the plate it holds."),   // decided when the team enters the battle
+    ILLUSION("Looks like the last Pokemon of its team until it is hit."),   // the engine has to know anyway
+
     // ---------------------------------------------------------------- only matter with a partner or in the wild
     FRIEND_GUARD, HEALER, HONEY_GATHER, ILLUMINATE, MINUS, PLUS, RUN_AWAY, TELEPATHY;
 
     private static final Set<String> PUNCHES = Set.of("mega-punch", "fire-punch", "ice-punch", "thunder-punch", "dizzy-punch", "mach-punch", "dynamic-punch",
-            "focus-punch", "meteor-mash", "shadow-punch", "sky-uppercut", "comet-punch");
+            "focus-punch", "bullet-punch", "drain-punch", "hammer-arm", "meteor-mash", "shadow-punch", "sky-uppercut", "comet-punch");
 
     private static final Set<String> SOUND_MOVES = Set.of("growl", "roar", "sing", "supersonic", "screech", "snore", "uproar",
-            "metal-sound", "grass-whistle", "hyper-voice", "heal-bell", "perish-song");
+            "metal-sound", "grass-whistle", "hyper-voice", "heal-bell", "perish-song",
+            "bug-buzz", "chatter", "echoed-voice", "relic-song", "round", "snarl");
 
     private final String description;
 
@@ -484,7 +556,7 @@ public enum Ability implements BattleHooks {
 
     /** There is no form for sandstorms. Only Castform changes, even if another Pokemon traces this. */
     private static void forecast(HookContext ctx) {
-        if (!ctx.self().name().equals("castform")) return;
+        if (!ctx.self().species().name().equals("castform")) return;
         PokemonType type = ctx.weather() == Weather.SANDSTORM ? PokemonType.NORMAL : ctx.weather().type();
         if (!ctx.self().types().contains(type)) ctx.changeSelfType(type);
     }
@@ -496,7 +568,7 @@ public enum Ability implements BattleHooks {
                  MAGMA_ARMOR, MARVEL_SCALE, CLEAR_BODY, KEEN_EYE, HYPER_CUTTER, STICKY_HOLD, THICK_FAT, LEVITATE, WONDER_GUARD, SOUNDPROOF, VOLT_ABSORB,
                  WATER_ABSORB, FLASH_FIRE, LIGHTNING_ROD, STURDY, SAND_VEIL, SNOW_CLOAK, DRY_SKIN, LEAF_GUARD, OBLIVIOUS, DAMP, SUCTION_CUPS, BIG_PECKS,
                  TANGLED_FEET, WONDER_SKIN, FILTER, SOLID_ROCK, MULTISCALE, HEAVY_METAL, LIGHT_METAL, MAGIC_BOUNCE, STORM_DRAIN, SAP_SIPPER, UNAWARE,
-                 SIMPLE, CONTRARY -> true;
+                 SIMPLE, CONTRARY, HEATPROOF, MOTOR_DRIVE, FLOWER_GIFT -> true;
             default -> false;
         };
     }
@@ -504,10 +576,15 @@ public enum Ability implements BattleHooks {
     /** By Trace and Role Play. */
     boolean canBeCopied() {
         return switch (this) {
-            case NONE, TRACE, FORECAST, IMPOSTER -> false;
+            case NONE, TRACE, FORECAST, IMPOSTER, MULTITYPE, ILLUSION, ZEN_MODE, FLOWER_GIFT -> false;
             default -> true;
         };
     }
+
+    /** By Mummy, Gastro Acid and the like. */
+    boolean canBeReplaced() { return this != MULTITYPE; }
+
+    boolean canBeSwapped() { return this != NONE && this != WONDER_GUARD && this != MULTITYPE && this != ILLUSION; }
 
     private static boolean isPoisoned(BattlePokemon p) { return p.status() == StatusCondition.POISON || p.status() == StatusCondition.BADLY_POISONED; }
 

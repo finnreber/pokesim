@@ -34,6 +34,17 @@ interface HookContext {
     void transform();
     /** Whether this move would be super effective against the owner, or knock it out at once. */
     boolean threatens(Move move);
+    void inflictOnSelf(StatusCondition status);
+    void changeFoeAbility(Ability ability);
+    /** Null: back to its own. */
+    void changeForm(Form form);
+    /** Ends Attract, Taunt and other limits on its choices. */
+    void clearMind();
+    /** Another Pokemon of its team, or of the opponent's, comes in. Uses up the item, unless nobody can. */
+    void stepOut();
+    void forceFoeOut();
+    /** Whoever touched it now has the item, unless it holds one. */
+    void passItem();
     /** Logs a line that changes nothing. */
     void say(String message);
 }

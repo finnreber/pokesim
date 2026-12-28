@@ -22,7 +22,13 @@ class BattleFuzzTest {
             Special.REVENGE, Special.PURSUIT, Special.FURY_CUTTER, Special.ROLL, Special.SPIT_UP, Special.BEAT_UP, Special.TRIPLE_KICK, Special.MAGNITUDE,
             Special.PRESENT, Special.LEVEL_DAMAGE, Special.TWENTY_DAMAGE, Special.FORTY_DAMAGE, Special.PSYWAVE, Special.HALF_HP, Special.ENDEAVOR,
             Special.ONE_HIT_KO, Special.TRI_ATTACK, Special.DREAM_EATER, Special.SNORE, Special.FAKE_OUT, Special.FALSE_SWIPE, Special.FOCUS_PUNCH,
-            Special.SELF_KO, Special.RAMPAGE, Special.UPROAR, Special.RAGE, Special.BIDE, Special.DELAYED);
+            Special.SELF_KO, Special.RAMPAGE, Special.UPROAR, Special.RAGE, Special.BIDE, Special.DELAYED,
+            Special.ACROBATICS, Special.ASSURANCE, Special.BRINE, Special.WRING_OUT, Special.ECHOED_VOICE, Special.ELECTRO_BALL, Special.GYRO_BALL,
+            Special.HEAVY_SLAM, Special.HEX, Special.VENOSHOCK, Special.WAKE_UP_SLAP, Special.PAYBACK, Special.PUNISHMENT, Special.STORED_POWER,
+            Special.RETALIATE, Special.TRUMP_CARD, Special.FUSION, Special.FOUL_PLAY, Special.IGNORE_STAGES, Special.PHYSICAL_DEFENSE, Special.ITEM_TYPE,
+            Special.FLING, Special.NATURAL_GIFT, Special.FINAL_GAMBIT, Special.LAST_RESORT, Special.SUCKER_PUNCH, Special.SHARED_TYPE,
+            Special.CLEAR_STAGES, Special.DRAG_OUT, Special.SWITCH_OUT, Special.EAT_BERRY, Special.BURN_BERRY, Special.BREAK_PROTECT,
+            Special.SMACK_DOWN, Special.RELIC_SONG);
 
     /** What Metronome can turn into. */
     private List<Move> someMoves(long seed) {
@@ -42,8 +48,10 @@ class BattleFuzzTest {
             case 4 -> new Move("E" + r.nextInt(999), t, 20 + r.nextInt(80), 90, pp, 0, StatusCondition.NONE, 0, 0, randomEffects(r, r.nextInt(101)));
             case 5, 6 -> new Move("B" + r.nextInt(999), t, 0, r.nextBoolean() ? null : 85, pp, 0, StatusCondition.NONE, 0, 0, randomEffects(r, 100));
             case 7, 8 -> new Move(r.nextInt(4) == 0 ? "earthquake" : "C" + r.nextInt(999), t, 60 + r.nextInt(90), 90, pp, 0, StatusCondition.NONE, 0, 0,
-                    new MoveEffects(null, false, 0, 0, 0, 0, 0, 0, r.nextBoolean(), r.nextInt(3) == 0 ? null : Charge.values()[r.nextInt(4)],
+                    new MoveEffects(null, false, 0, 0, 0, 0, 0, 0, r.nextBoolean(), r.nextInt(3) == 0 ? null : Charge.values()[r.nextInt(Charge.values().length)],
                             r.nextInt(3) == 0, r.nextInt(3) == 0, r.nextInt(3) == 0));
+            case 12 -> new Move("sky-drop", t, 60, 100, pp, 0, StatusCondition.NONE, 0, 0, new MoveEffects(null, false, 0, 0, 0, 0, 0, 0, true,
+                    Charge.IN_THE_AIR, false, false, false, 0, 0, null, Special.SKY_DROP));
             case 9 -> new Move(r.nextBoolean() ? "solar-beam" : "H" + r.nextInt(999), t, 10 + r.nextInt(30), 90, pp, 0, StatusCondition.NONE, 0, 0,
                     MoveEffects.only(2, r.nextBoolean() ? 2 : 5, null, r.nextInt(3) == 0 ? Special.TRAP : r.nextInt(3) == 0 ? Special.FREE_USER : null));
             case 10, 11 -> new Move("F" + r.nextInt(999), t, 0, null, pp, r.nextInt(4), StatusCondition.NONE, 0, 0, r.nextInt(3) == 0
@@ -100,6 +108,8 @@ class BattleFuzzTest {
                 assertFalse(p.hasFlinched(), "flinch outlived its turn, " + ctx);
                 if (p.has(Mark.TRANSFORMED)) assertEquals(p, b.side(side).active(), "transformed on the bench, " + ctx);
                 if (p != b.side(side).active()) assertTrue(p.stages().isEmpty() && !p.isConfused() && p.moveLock() == null && p.conditions().equals(Conditions.NONE), "benched but still changed, " + ctx);
+                if (p != b.side(side).active()) assertNull(p.disguise(), "disguised on the bench, " + ctx);
+                assertEquals(0, p.mark(Mark.ROOSTING), "Roost outlived its turn, " + ctx);
                 if (p.moveLock() == MoveLock.CHOICE) assertTrue(p.item().locksMove(), "locked without the item, " + ctx);
                 for (MoveSlot m : p.moves()) assertTrue(m.pp() >= 0 && m.pp() <= m.move().pp(), "PP out of range, " + ctx);
             }
